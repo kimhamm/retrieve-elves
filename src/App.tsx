@@ -1,12 +1,15 @@
-import { useState, useCallback, useEffect } from 'react'
-import { motion } from 'framer-motion'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { 
-  Snowflake, Play, RotateCcw, Phone, Building2,
-  CheckCircle2, XCircle, Lock, Unlock, Zap, RefreshCw,
-  FileText, Key, Shield, Eye, Download, AlertCircle, Server
+  Briefcase, Phone, Shield, FileText, Key, Lock, Unlock, 
+  CheckCircle2, XCircle, AlertCircle, Download, RotateCcw,
+  Upload, FileUp, ChevronRight, Eye, EyeOff, Zap,
+  Building2, PhoneCall, CheckCheck,
+  AlertTriangle, Activity, ArrowRight
 } from 'lucide-react'
 
 const API_BASE = '/api'
+const WORKSHOP_TARGET = 4500
 
 interface TraceEvent {
   timestamp: string
@@ -27,11 +30,32 @@ interface Dispute {
   errorType: string
 }
 
+interface LineItem {
+  id: string
+  cpt: string
+  description: string
+  amount: number
+  status: string
+  errorType: string | null
+  claimId: string | null
+  recoverable: number
+}
+
 interface AuditResults {
   litmus: { exact_recovery: boolean; no_false_disputes: boolean; workshop_reopened: boolean }
   genome: { order_correct: boolean; approval_before_retry: boolean; run1_then_run2_sequence: boolean }
   dashcam: { zero_secrets: boolean; zero_phi: boolean; verified_rule_promoted: boolean }
   all_passed: boolean
+}
+
+interface CallTranscript {
+  id: string
+  target: string
+  claimId: string
+  status: 'calling' | 'approved' | 'denied' | 'complete'
+  lines: { speaker: string; text: string; timestamp: string; type?: 'success' | 'error' | 'info' }[]
+  recovered?: number
+  run: number
 }
 
 interface SessionState {
@@ -42,6 +66,7 @@ interface SessionState {
   approved: boolean
   gateStatus: string
   disputes: Dispute[]
+  lineItems: LineItem[]
   trace: TraceEvent[]
   verifiedRule: string | null
   auditResults: AuditResults | null
@@ -49,264 +74,846 @@ interface SessionState {
   run2Complete: boolean
   loading: boolean
   error: string | null
+  callTranscripts: CallTranscript[]
+  uploadedFile: string | null
+  showRedacted: boolean
+  diagnosisComplete: boolean
 }
 
-const WORKSHOP_TARGET = 4500
+type NavTab = 'workspace' | 'calls' | 'vault' | 'trace'
 
-function Snowfall() {
-  const snowflakes = Array.from({ length: 20 }, (_, i) => ({
-    id: i,
-    left: Math.random() * 100,
-    delay: Math.random() * 5,
-    duration: 8 + Math.random() * 12,
-    size: 10 + Math.random() * 14,
-  }))
+const RAW_PATIENT_DATA = {
+  patient_name: 'Santa Claus',
+  ssn: '123-45-6789',
+  dob: '12/25/0001',
+  insurance_password: '••••••••••••',
+  address: '1 North Pole Way, Arctic Circle',
+  insurance_plan: 'North Pole Platinum',
+}
+
+const REDACTED_PATIENT_DATA = {
+  patient_token: 'ELF-9042',
+  ssn: '[REDACTED]',
+  dob: '[REDACTED]',
+  insurance_password: '[REDACTED]',
+  address: '[REDACTED]',
+  insurance_plan: 'North Pole Platinum',
+}
+
+const LINE_ITEMS_DATA: LineItem[] = [
+  { id: '1', cpt: '72148', description: 'Lumbar Spine MRI (Duplicate Charge)', amount: 3700, status: 'pending', errorType: 'duplicate', claimId: 'CLM-DUP-001', recoverable: 1850 },
+  { id: '2', cpt: '97110', description: 'Physical Therapy, 10 Sessions (Missed Coverage)', amount: 1400, status: 'pending', errorType: 'missed_coverage', claimId: 'CLM-COV-002', recoverable: 1400 },
+  { id: '3', cpt: '99285', description: 'Emergency Sleigh-Trauma Stabilization (Wrongful Denial)', amount: 1400, status: 'pending', errorType: 'wrongful_denial', claimId: 'CLM-NSA-003', recoverable: 1400 },
+  { id: '4', cpt: '99214', description: 'Standard Co-Pay & Deductible (Legitimate Charge)', amount: 1550, status: 'legitimate', errorType: null, claimId: null, recoverable: 0 },
+]
+
+function NavRail({ activeTab, onTabChange }: { activeTab: NavTab; onTabChange: (tab: NavTab) => void }) {
+  const tabs = [
+    { id: 'workspace' as NavTab, icon: Briefcase, label: 'Case Workspace' },
+    { id: 'calls' as NavTab, icon: Phone, label: 'Live Calls' },
+    { id: 'vault' as NavTab, icon: Key, label: '1Password Vault & Gates' },
+    { id: 'trace' as NavTab, icon: Activity, label: 'Audit & Trace' },
+  ]
 
   return (
-    <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-      {snowflakes.map((flake) => (
-        <div
-          key={flake.id}
-          className="snowflake"
-          style={{
-            left: `${flake.left}%`,
-            animationDelay: `${flake.delay}s`,
-            animationDuration: `${flake.duration}s`,
-            fontSize: `${flake.size}px`,
-          }}
+    <nav className="w-16 lg:w-56 bg-slate-900/95 border-r border-slate-700/50 flex flex-col py-4 shrink-0">
+      <div className="px-3 mb-6 hidden lg:block">
+        <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Navigation</div>
+      </div>
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          onClick={() => onTabChange(tab.id)}
+          className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-lg transition-all ${
+            activeTab === tab.id
+              ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+          }`}
         >
-          ❄
-        </div>
+          <tab.icon size={20} />
+          <span className="hidden lg:inline text-sm font-medium">{tab.label}</span>
+        </button>
       ))}
-    </div>
+    </nav>
   )
 }
 
-function StatusBar({ recovered, workshopOpen, gateStatus }: { 
+function TopHeader({ 
+  recovered, workshopOpen, gateStatus, onReset 
+}: { 
   recovered: number
   workshopOpen: boolean
-  gateStatus: string 
+  gateStatus: string
+  onReset: () => void
 }) {
   const percentage = Math.min((recovered / WORKSHOP_TARGET) * 100, 100)
+  const goalReached = recovered >= WORKSHOP_TARGET
 
   return (
-    <div className="glass-panel p-4 mb-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Building2 className={workshopOpen ? 'text-green-400' : 'text-blue-300'} size={28} />
-          <div>
-            <div className="text-sm text-slate-400">Workshop Status</div>
-            <div className={`text-xl font-bold ${workshopOpen ? 'text-green-400' : 'text-blue-300'}`}>
-              {workshopOpen ? '🎄 OPEN' : '❄️ FROZEN'}
-            </div>
-          </div>
+    <header className="h-16 bg-slate-900/95 border-b border-slate-700/50 flex items-center px-4 gap-4">
+      <div className="flex items-center gap-3">
+        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-lg">
+          🎄
         </div>
+        <div className="hidden sm:block">
+          <div className="text-sm font-semibold text-slate-200">Case #ELF-9042</div>
+          <div className="text-xs text-slate-500">North Pole General Hospital</div>
+        </div>
+      </div>
 
-        <div className="flex-1 max-w-md mx-4">
-          <div className="flex justify-between text-sm mb-1">
-            <span className="text-slate-400">Workshop Restart Fund</span>
-            <span className={`font-bold ${workshopOpen ? 'text-green-400' : 'text-amber-400'}`}>
-              ${recovered.toLocaleString()} / ${WORKSHOP_TARGET.toLocaleString()}
-            </span>
-          </div>
-          <div className="relative h-6 bg-slate-700/50 rounded-full overflow-hidden">
-            <motion.div
-              className={`absolute inset-y-0 left-0 rounded-full ${
-                workshopOpen 
-                  ? 'bg-gradient-to-r from-green-500 to-emerald-400' 
-                  : 'bg-gradient-to-r from-amber-500 to-orange-400'
-              }`}
-              animate={{ width: `${percentage}%` }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
-            />
-            <div 
-              className="absolute top-0 bottom-0 w-0.5 bg-white/50"
-              style={{ left: '100%' }}
-            />
-            <div className="absolute inset-0 flex items-center justify-center text-xs font-bold">
-              {workshopOpen ? '✨ GOAL REACHED!' : `${percentage.toFixed(0)}%`}
-            </div>
-          </div>
-        </div>
+      <div className="h-8 w-px bg-slate-700 mx-2" />
 
-        <div className="flex items-center gap-2">
-          <Key className={
-            gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'text-green-400' : 
-            gateStatus === 'WRITE_LOCKED' ? 'text-red-400' : 'text-blue-400'
-          } size={20} />
-          <div className={`px-3 py-1 rounded-full text-xs font-bold ${
-            gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'bg-green-500/20 text-green-400 ring-1 ring-green-500/50' :
-            gateStatus === 'WRITE_LOCKED' ? 'bg-red-500/20 text-red-400 ring-1 ring-red-500/50' :
-            'bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50'
-          }`}>
-            {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? '✓ APPROVED · OP RUN' :
-             gateStatus === 'WRITE_LOCKED' ? '🔒 WRITE LOCKED' :
-             '📖 READ-ONLY'}
-          </div>
+      <div className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+        workshopOpen 
+          ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40' 
+          : 'bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/40'
+      }`}>
+        <Building2 size={14} />
+        {workshopOpen ? 'WORKSHOP OPEN' : 'WORKSHOP FROZEN'}
+      </div>
+
+      <div className="flex-1 max-w-xs mx-4 hidden md:block">
+        <div className="flex justify-between text-xs mb-1">
+          <span className="text-slate-500">Restart Fund</span>
+          <span className={`font-bold ${goalReached ? 'text-emerald-400' : 'text-amber-400'}`}>
+            ${recovered.toLocaleString()} / ${WORKSHOP_TARGET.toLocaleString()}
+          </span>
         </div>
+        <div className="relative h-2 bg-slate-700/50 rounded-full overflow-hidden">
+          <motion.div
+            className={`absolute inset-y-0 left-0 rounded-full ${
+              goalReached 
+                ? 'bg-gradient-to-r from-emerald-500 to-green-400' 
+                : 'bg-gradient-to-r from-amber-500 to-orange-400'
+            }`}
+            animate={{ width: `${percentage}%` }}
+            transition={{ duration: 0.8, ease: 'easeOut' }}
+          />
+          <div 
+            className="absolute top-0 bottom-0 w-0.5 bg-white/60"
+            style={{ left: '100%', transform: 'translateX(-1px)' }}
+          />
+        </div>
+      </div>
+
+      <div className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+        gateStatus === 'APPROVED_OP_RUN_INMEMORY' 
+          ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40' 
+          : gateStatus === 'WRITE_LOCKED' 
+            ? 'bg-red-500/20 text-red-400 ring-1 ring-red-500/40' 
+            : 'bg-slate-600/40 text-slate-300 ring-1 ring-slate-500/40'
+      }`}>
+        {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? <Unlock size={14} /> : <Lock size={14} />}
+        <span className="hidden sm:inline">
+          {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'APPROVED · OP RUN' :
+           gateStatus === 'WRITE_LOCKED' ? 'WRITE LOCKED' : 'READ-ONLY'}
+        </span>
+      </div>
+
+      <button
+        onClick={onReset}
+        className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-all"
+        title="Reset Case"
+      >
+        <RotateCcw size={18} />
+      </button>
+    </header>
+  )
+}
+
+function UploadDropzone({ onUpload, loading }: { onUpload: (filename: string) => void; loading: boolean }) {
+  const [isDragging, setIsDragging] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragging(false)
+    const file = e.dataTransfer.files[0]
+    if (file) onUpload(file.name)
+  }
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) onUpload(file.name)
+  }
+
+  return (
+    <div className="flex flex-col items-center justify-center h-full p-8">
+      <div
+        className={`w-full max-w-lg border-2 border-dashed rounded-2xl p-12 text-center transition-all ${
+          isDragging 
+            ? 'border-blue-400 bg-blue-500/10' 
+            : 'border-slate-600 hover:border-slate-500 hover:bg-slate-800/30'
+        }`}
+        onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.png,.jpg,.jpeg,.json"
+          onChange={handleFileSelect}
+          className="hidden"
+        />
+        <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-800 flex items-center justify-center">
+          <Upload className="text-slate-400" size={32} />
+        </div>
+        <h3 className="text-lg font-semibold text-slate-200 mb-2">Upload Medical Bill</h3>
+        <p className="text-sm text-slate-400 mb-6">Drop a PDF, PNG, or JSON file here, or click to browse</p>
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          disabled={loading}
+          className="px-6 py-2.5 bg-slate-700 text-slate-200 rounded-lg hover:bg-slate-600 transition-all font-medium text-sm disabled:opacity-50"
+        >
+          <FileUp size={16} className="inline mr-2" />
+          Browse Files
+        </button>
+      </div>
+
+      <div className="mt-6 text-center">
+        <div className="text-xs text-slate-500 mb-3">— or use our sample —</div>
+        <button
+          onClick={() => onUpload('north_pole_hospital_6200.pdf')}
+          disabled={loading}
+          className="px-6 py-3 bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-xl hover:from-blue-500 hover:to-cyan-500 transition-all font-semibold shadow-lg shadow-blue-500/25 disabled:opacity-50 flex items-center gap-2"
+        >
+          <FileText size={18} />
+          Use Sample Hospital Bill
+          <span className="text-xs opacity-75">(north_pole_hospital_6200.pdf)</span>
+        </button>
       </div>
     </div>
   )
 }
 
-function ElfCard({ name, icon, role, active, status }: {
-  name: string
-  icon: string
-  role: string
-  active: boolean
-  status?: string
+function ScanAnimation({ onComplete }: { onComplete: () => void }) {
+  const [stage, setStage] = useState(0)
+
+  useEffect(() => {
+    const timers = [
+      setTimeout(() => setStage(1), 500),
+      setTimeout(() => setStage(2), 1200),
+      setTimeout(() => setStage(3), 2000),
+      setTimeout(() => onComplete(), 2800),
+    ]
+    return () => timers.forEach(clearTimeout)
+  }, [onComplete])
+
+  return (
+    <div className="flex flex-col items-center justify-center h-full p-8">
+      <motion.div
+        className="w-24 h-24 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center mb-6"
+        animate={{ scale: [1, 1.1, 1], rotate: [0, 5, -5, 0] }}
+        transition={{ duration: 1, repeat: Infinity }}
+      >
+        <Shield className="text-white" size={48} />
+      </motion.div>
+
+      <div className="text-center mb-8">
+        <h3 className="text-xl font-semibold text-slate-200 mb-2">
+          {stage < 2 ? 'Scanning Document...' : stage < 3 ? 'Redacting PHI...' : 'Scan Complete!'}
+        </h3>
+        <p className="text-sm text-slate-400">Bill Scanner Elf (Read-Only Token)</p>
+      </div>
+
+      <div className="space-y-3 w-full max-w-sm">
+        <motion.div 
+          className="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: stage >= 1 ? 1 : 0.3, x: 0 }}
+        >
+          {stage >= 1 ? <CheckCircle2 className="text-emerald-400" size={18} /> : <div className="w-4.5 h-4.5 border-2 border-slate-600 rounded-full" />}
+          <span className={stage >= 1 ? 'text-slate-200' : 'text-slate-500'}>PATIENT_TOKEN: ELF-9042</span>
+        </motion.div>
+        <motion.div 
+          className="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: stage >= 2 ? 1 : 0.3, x: 0 }}
+        >
+          {stage >= 2 ? <CheckCircle2 className="text-emerald-400" size={18} /> : <div className="w-4.5 h-4.5 border-2 border-slate-600 rounded-full" />}
+          <span className={stage >= 2 ? 'text-slate-200' : 'text-slate-500'}>0 Raw PHI Exposed</span>
+        </motion.div>
+        <motion.div 
+          className="flex items-center gap-3 p-3 bg-slate-800/50 rounded-lg"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: stage >= 3 ? 1 : 0.3, x: 0 }}
+        >
+          {stage >= 3 ? <CheckCircle2 className="text-emerald-400" size={18} /> : <div className="w-4.5 h-4.5 border-2 border-slate-600 rounded-full" />}
+          <span className={stage >= 3 ? 'text-slate-200' : 'text-slate-500'}>0 Passwords Exposed</span>
+        </motion.div>
+      </div>
+    </div>
+  )
+}
+
+function InvoiceTable({ 
+  lineItems, showRedacted, onToggleRedacted, disputes 
+}: { 
+  lineItems: LineItem[]
+  showRedacted: boolean
+  onToggleRedacted: () => void
+  disputes: Dispute[]
 }) {
+  const patientData = showRedacted ? REDACTED_PATIENT_DATA : RAW_PATIENT_DATA
+
+  return (
+    <div className="p-6">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-200">Medical Bill Audit</h2>
+          <p className="text-sm text-slate-400">north_pole_hospital_6200.pdf</p>
+        </div>
+        <button
+          onClick={onToggleRedacted}
+          className="flex items-center gap-2 px-3 py-1.5 bg-slate-800 rounded-lg text-sm text-slate-300 hover:bg-slate-700 transition-all"
+        >
+          {showRedacted ? <EyeOff size={16} /> : <Eye size={16} />}
+          {showRedacted ? 'Show Raw PHI' : 'Show Redacted'}
+        </button>
+      </div>
+
+      <div className="bg-slate-800/50 rounded-xl p-4 mb-6">
+        <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
+          {showRedacted ? 'Boundary-Redacted Patient Data' : 'Raw Patient Data (Pre-Redaction)'}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+          {Object.entries(patientData).map(([key, value]) => (
+            <div key={key} className="flex flex-col">
+              <span className="text-slate-500 text-xs">{key.replace(/_/g, ' ').toUpperCase()}</span>
+              <span className={`font-mono ${value.includes('REDACTED') || key === 'patient_token' ? 'text-amber-400' : 'text-slate-300'}`}>
+                {value}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {lineItems.map((item) => {
+          const dispute = disputes.find(d => d.claimId === item.claimId)
+          const isError = item.errorType !== null
+          const isScanned = disputes.length > 0
+
+          return (
+            <div
+              key={item.id}
+              className={`p-4 rounded-xl border transition-all ${
+                isError 
+                  ? 'bg-red-500/5 border-red-500/30' 
+                  : 'bg-emerald-500/5 border-emerald-500/30'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-slate-500">CPT {item.cpt}</span>
+                  {item.claimId && <span className="text-xs font-mono text-slate-600">{item.claimId}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {isScanned && (
+                    <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                      isError ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'
+                    }`}>
+                      {isError ? 'Flagged · Recoverable' : 'Valid · Untouched'}
+                    </span>
+                  )}
+                  <span className="font-semibold text-slate-200">${item.amount.toLocaleString()}</span>
+                </div>
+              </div>
+              <div className="text-sm text-slate-300 mb-1">{item.description}</div>
+              {dispute && (
+                <div className="text-xs text-slate-400 mt-2 flex items-center gap-2">
+                  <ArrowRight size={12} className="text-emerald-400" />
+                  <span className="text-emerald-400 font-semibold">+${item.recoverable.toLocaleString()}</span>
+                  <span>{dispute.reason}</span>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="mt-6 p-4 bg-slate-800/30 rounded-xl flex items-center justify-between">
+        <div>
+          <div className="text-sm text-slate-400">Total Bill</div>
+          <div className="text-2xl font-bold text-slate-200">${(6200).toLocaleString()}</div>
+        </div>
+        {disputes.length > 0 && (
+          <div className="text-right">
+            <div className="text-sm text-slate-400">Total Recoverable</div>
+            <div className="text-2xl font-bold text-emerald-400">
+              +${disputes.reduce((sum, d) => sum + d.recoverable, 0).toLocaleString()}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CallTranscriptPanel({ 
+  transcripts, 
+  onRunCalls, 
+  onRunDiagnosis,
+  onApproveRetry,
+  loading,
+  canRunCalls,
+  canRunDiagnosis,
+  canApprove,
+  diagnosisComplete,
+  verifiedRule,
+  approved
+}: { 
+  transcripts: CallTranscript[]
+  onRunCalls: () => void
+  onRunDiagnosis: () => void
+  onApproveRetry: () => void
+  loading: boolean
+  canRunCalls: boolean
+  canRunDiagnosis: boolean
+  canApprove: boolean
+  diagnosisComplete: boolean
+  verifiedRule: string | null
+  approved: boolean
+}) {
+  const run1Transcripts = transcripts.filter(t => t.run === 1)
+  const run2Transcripts = transcripts.filter(t => t.run === 2)
+  const hasRejection = run1Transcripts.some(t => t.status === 'denied')
+
+  return (
+    <div className="p-6 h-full overflow-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-200">Live Call Transcripts</h2>
+          <p className="text-sm text-slate-400">Claim Runner Elf (Write-Scoped Token)</p>
+        </div>
+        {canRunCalls && (
+          <button
+            onClick={onRunCalls}
+            disabled={loading}
+            className="px-4 py-2 bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-lg hover:from-orange-500 hover:to-amber-500 transition-all font-semibold disabled:opacity-50 flex items-center gap-2"
+          >
+            <Phone size={16} />
+            Submit Appeals & Place Calls
+          </button>
+        )}
+      </div>
+
+      {transcripts.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mb-4">
+            <Phone className="text-slate-500" size={32} />
+          </div>
+          <h3 className="text-slate-400 font-medium mb-2">No Active Calls</h3>
+          <p className="text-sm text-slate-500 max-w-sm">
+            Complete the bill scan, then click "Submit Appeals & Place Calls" to start the recovery process.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {run1Transcripts.length > 0 && (
+            <div className="mb-4">
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Run 1 — Initial Claims</div>
+              <div className="space-y-3">
+                {run1Transcripts.map((call) => (
+                  <CallCard key={call.id} call={call} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {hasRejection && !diagnosisComplete && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl"
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <AlertTriangle className="text-amber-400" size={20} />
+                <span className="font-semibold text-amber-400">Claim Rejected — Audit Required</span>
+              </div>
+              <p className="text-sm text-slate-300 mb-4">
+                CLM-NSA-003 was rejected with "Out-of-Network / Non-Emergency". 
+                Run Audit Elf to diagnose the failure and promote a Verified Rule.
+              </p>
+              <button
+                onClick={onRunDiagnosis}
+                disabled={loading || !canRunDiagnosis}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-500 transition-all font-semibold disabled:opacity-50 flex items-center gap-2"
+              >
+                <Shield size={16} />
+                Run Audit Elf Diagnosis
+              </button>
+            </motion.div>
+          )}
+
+          {diagnosisComplete && verifiedRule && !approved && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl"
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <Zap className="text-emerald-400" size={20} />
+                <span className="font-semibold text-emerald-400">Verified Rule Promoted</span>
+              </div>
+              <code className="block p-3 bg-slate-800/50 rounded-lg text-sm text-emerald-300 font-mono mb-4">
+                {verifiedRule}
+              </code>
+              <p className="text-sm text-slate-300 mb-4">
+                Audit Elf identified the missing No Surprises Act Emergency Clause. 
+                Santa's approval is required to unlock write credentials and retry the call.
+              </p>
+            </motion.div>
+          )}
+
+          {diagnosisComplete && !approved && canApprove && (
+            <ApprovalCard onApprove={onApproveRetry} loading={loading} />
+          )}
+
+          {run2Transcripts.length > 0 && (
+            <div className="mt-6">
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Run 2 — Retry with Verified Rule</div>
+              <div className="space-y-3">
+                {run2Transcripts.map((call) => (
+                  <CallCard key={call.id} call={call} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CallCard({ call }: { call: CallTranscript }) {
+  const statusConfig = {
+    calling: { icon: PhoneCall, color: 'text-blue-400', bg: 'bg-blue-500/20', label: 'CALLING' },
+    approved: { icon: CheckCircle2, color: 'text-emerald-400', bg: 'bg-emerald-500/20', label: 'APPROVED' },
+    denied: { icon: XCircle, color: 'text-red-400', bg: 'bg-red-500/20', label: 'DENIED' },
+    complete: { icon: CheckCheck, color: 'text-emerald-400', bg: 'bg-emerald-500/20', label: 'COMPLETE' },
+  }
+  const config = statusConfig[call.status]
+
+  return (
+    <div className="bg-slate-800/50 rounded-xl overflow-hidden">
+      <div className="p-3 border-b border-slate-700/50 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center">
+            <Phone size={16} className="text-slate-400" />
+          </div>
+          <div>
+            <div className="text-sm font-medium text-slate-200">{call.target}</div>
+            <div className="text-xs text-slate-500">{call.claimId}</div>
+          </div>
+        </div>
+        <div className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${config.bg} ${config.color}`}>
+          <config.icon size={12} />
+          {config.label}
+        </div>
+      </div>
+      <div className="p-3 space-y-2 max-h-48 overflow-auto">
+        {call.lines.map((line, idx) => (
+          <div key={idx} className={`flex gap-2 text-sm ${
+            line.type === 'success' ? 'text-emerald-400' : 
+            line.type === 'error' ? 'text-red-400' : 'text-slate-300'
+          }`}>
+            <span className="text-slate-500 text-xs w-12 shrink-0">{line.timestamp}</span>
+            <span className={`font-semibold shrink-0 ${
+              line.speaker === 'Claim Runner Elf' ? 'text-orange-400' : 'text-slate-400'
+            }`}>
+              [{line.speaker}]
+            </span>
+            <span>{line.text}</span>
+          </div>
+        ))}
+      </div>
+      {call.recovered !== undefined && call.recovered > 0 && (
+        <div className="px-3 py-2 bg-emerald-500/10 border-t border-emerald-500/20 text-sm font-semibold text-emerald-400">
+          +${call.recovered.toLocaleString()} Recovered
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ApprovalCard({ onApprove, loading }: { onApprove: () => void; loading: boolean }) {
   return (
     <motion.div
-      className={`glass-panel p-3 text-center transition-all ${
-        active ? 'ring-2 ring-amber-400/70 bg-amber-500/10' : ''
-      }`}
-      animate={{ scale: active ? 1.02 : 1 }}
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="p-6 bg-gradient-to-br from-slate-800/80 to-slate-900/80 border border-amber-500/30 rounded-2xl shadow-xl"
     >
-      <div className="text-2xl mb-1">{icon}</div>
-      <div className="font-semibold text-sm">{name}</div>
-      <div className={`text-xs px-2 py-0.5 rounded-full inline-block mt-1 ${
-        role === 'Read-Only' ? 'bg-blue-500/20 text-blue-400' :
-        role === 'Write-Scoped' ? 'bg-orange-500/20 text-orange-400' :
-        role === 'Audit' ? 'bg-purple-500/20 text-purple-400' :
-        'bg-green-500/20 text-green-400'
-      }`}>
-        {role}
+      <div className="flex items-center gap-3 mb-4">
+        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center text-2xl">
+          🎅
+        </div>
+        <div>
+          <div className="font-bold text-lg text-slate-200">Santa's 1-Click Approve Gate</div>
+          <div className="text-sm text-slate-400">Human-in-the-Loop Write Credential Authorization</div>
+        </div>
       </div>
-      {status && (
-        <div className="text-xs text-slate-400 mt-1">{status}</div>
-      )}
+
+      <div className="bg-slate-900/50 rounded-xl p-4 mb-4 font-mono text-sm">
+        <div className="text-slate-500 text-xs mb-2">1Password Write-Scoped Reference:</div>
+        <div className="text-amber-400">op://Santa-Ops/Insurer-Write-Creds/token</div>
+        <div className="text-slate-500 text-xs mt-3 mb-2">Injection Scope:</div>
+        <div className="text-cyan-400">1Password op run (in-memory only)</div>
+      </div>
+
+      <button
+        onClick={onApprove}
+        disabled={loading}
+        className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 rounded-xl hover:from-amber-400 hover:to-orange-400 transition-all font-bold text-lg disabled:opacity-50 flex items-center justify-center gap-2"
+      >
+        <Unlock size={20} />
+        Approve Write Access & Retry Call
+      </button>
     </motion.div>
   )
 }
 
-function TraceViewer({ trace, onDownload }: { trace: TraceEvent[]; onDownload: () => void }) {
+function VaultPanel({ gateStatus, onTest403, loading, approved }: { 
+  gateStatus: string
+  onTest403: () => void
+  loading: boolean
+  approved: boolean
+}) {
   return (
-    <div className="glass-panel p-4">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <FileText className="text-purple-400" size={20} />
-          <span className="font-semibold">Live JSONL Trace</span>
-          <span className="text-xs bg-slate-700 px-2 py-0.5 rounded">{trace.length} events</span>
+    <div className="p-6 h-full overflow-auto">
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold text-slate-200">1Password Vault & Security Gates</h2>
+        <p className="text-sm text-slate-400">Credential scoping and human-in-the-loop controls</p>
+      </div>
+
+      <div className="grid gap-4 mb-6">
+        <div className="p-4 bg-slate-800/50 rounded-xl">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
+              <Eye className="text-blue-400" size={20} />
+            </div>
+            <div>
+              <div className="font-semibold text-slate-200">Bill Scanner Elf</div>
+              <div className="text-xs text-slate-400">READ_ONLY_TOKEN</div>
+            </div>
+            <span className="ml-auto px-2 py-1 bg-blue-500/20 text-blue-400 rounded text-xs font-semibold">READ-ONLY</span>
+          </div>
+          <code className="block p-2 bg-slate-900/50 rounded text-xs text-slate-400 font-mono">
+            op://SantaAgenthon/BillScanner/READ_ONLY_TOKEN
+          </code>
+        </div>
+
+        <div className="p-4 bg-slate-800/50 rounded-xl">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-lg bg-orange-500/20 flex items-center justify-center">
+              <Phone className="text-orange-400" size={20} />
+            </div>
+            <div>
+              <div className="font-semibold text-slate-200">Claim Runner Elf</div>
+              <div className="text-xs text-slate-400">WRITE_TOKEN (Approval Required)</div>
+            </div>
+            <span className={`ml-auto px-2 py-1 rounded text-xs font-semibold ${
+              approved 
+                ? 'bg-emerald-500/20 text-emerald-400' 
+                : 'bg-red-500/20 text-red-400'
+            }`}>
+              {approved ? 'APPROVED' : 'LOCKED'}
+            </span>
+          </div>
+          <code className="block p-2 bg-slate-900/50 rounded text-xs text-slate-400 font-mono">
+            op://SantaAgenthon/ClaimRunner/WRITE_TOKEN
+          </code>
+        </div>
+      </div>
+
+      <div className="p-4 bg-slate-800/50 rounded-xl mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <div className="font-semibold text-slate-200">Current Gate Status</div>
+          <div className={`px-3 py-1.5 rounded-full text-xs font-bold ${
+            gateStatus === 'APPROVED_OP_RUN_INMEMORY' 
+              ? 'bg-emerald-500/20 text-emerald-400' 
+              : gateStatus === 'WRITE_LOCKED' 
+                ? 'bg-red-500/20 text-red-400' 
+                : 'bg-slate-600/40 text-slate-300'
+          }`}>
+            {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'APPROVED · OP RUN INMEMORY' :
+             gateStatus === 'WRITE_LOCKED' ? 'WRITE LOCKED' : 'READ-ONLY'}
+          </div>
+        </div>
+        <p className="text-sm text-slate-400">
+          {gateStatus === 'APPROVED_OP_RUN_INMEMORY' 
+            ? 'Write credentials are injected in-memory via 1Password op run. Credentials never touch disk.'
+            : gateStatus === 'WRITE_LOCKED'
+              ? 'Write operations are blocked. Santa approval required to unlock.'
+              : 'Only read operations permitted. No write credentials available.'}
+        </p>
+      </div>
+
+      <div className="p-4 border border-red-500/30 bg-red-500/5 rounded-xl">
+        <div className="flex items-center gap-3 mb-3">
+          <AlertCircle className="text-red-400" size={20} />
+          <div className="font-semibold text-red-400">Test 403 Write Gate Enforcement</div>
+        </div>
+        <p className="text-sm text-slate-400 mb-4">
+          Verify that the backend properly enforces 403 Forbidden when attempting 
+          write operations without Santa's approval.
+        </p>
+        <button
+          onClick={onTest403}
+          disabled={loading || approved}
+          className="px-4 py-2 bg-red-600/80 text-white rounded-lg hover:bg-red-500 transition-all font-semibold disabled:opacity-50 flex items-center gap-2"
+        >
+          <Lock size={16} />
+          Test Unauthorized Write (Expect 403)
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function TracePanel({ trace, onDownload }: { trace: TraceEvent[]; onDownload: () => void }) {
+  return (
+    <div className="p-6 h-full flex flex-col">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-200">Audit & Trace Log</h2>
+          <p className="text-sm text-slate-400">{trace.length} events recorded</p>
         </div>
         <button
           onClick={onDownload}
-          className="flex items-center gap-1 px-3 py-1 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-500 transition-all"
+          className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-500 transition-all font-semibold flex items-center gap-2"
         >
-          <Download size={14} /> Download
+          <Download size={16} />
+          Download .jsonl
         </button>
       </div>
-      <div className="bg-slate-900 rounded-lg p-3 max-h-64 overflow-auto font-mono text-xs">
+
+      <div className="flex-1 bg-slate-900/50 rounded-xl p-4 overflow-auto font-mono text-xs">
         {trace.length === 0 ? (
-          <div className="text-slate-500 text-center py-4">No trace events yet. Start the demo!</div>
+          <div className="text-slate-500 text-center py-8">No trace events yet. Start by uploading a bill.</div>
         ) : (
-          trace.map((event, idx) => (
-            <div 
-              key={idx} 
-              className={`mb-1 p-1 rounded ${
-                event.action.includes('reject') || event.action.includes('blocked') ? 'bg-red-500/10 text-red-300' :
-                event.action.includes('success') || event.action.includes('approve') ? 'bg-green-500/10 text-green-300' :
-                'text-slate-300'
-              }`}
-            >
-              <span className="text-slate-500">[{event.elf}]</span>{' '}
-              <span className="text-amber-400">{event.action}</span>:{' '}
-              {JSON.stringify(event.details)}
-            </div>
-          ))
+          <div className="space-y-1">
+            {trace.map((event, idx) => (
+              <div 
+                key={idx} 
+                className={`p-2 rounded ${
+                  event.action.includes('reject') || event.action.includes('blocked') || event.action.includes('fail') 
+                    ? 'bg-red-500/10 text-red-300' 
+                    : event.action.includes('success') || event.action.includes('approve') || event.action.includes('complete')
+                      ? 'bg-emerald-500/10 text-emerald-300' 
+                      : 'text-slate-300'
+                }`}
+              >
+                <span className="text-slate-500">[{event.elf}]</span>{' '}
+                <span className="text-amber-400">{event.action}</span>
+                {event.run && <span className="text-purple-400 ml-1">[Run {event.run}]</span>}
+                {': '}
+                {JSON.stringify(event.details)}
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
   )
 }
 
-function AuditPanel({ results, verifiedRule }: { results: AuditResults | null; verifiedRule: string | null }) {
-  if (!results) return null
-
+function AuditResultsPanel({ results, verifiedRule }: { results: AuditResults; verifiedRule: string | null }) {
   return (
-    <div className="glass-panel p-4">
-      <div className="flex items-center gap-2 mb-4">
-        <Shield className="text-purple-400" size={24} />
-        <span className="font-bold text-lg">Audit Elf Verification</span>
-        {results.all_passed && (
-          <span className="ml-auto px-3 py-1 bg-green-500/20 text-green-400 rounded-full text-sm font-semibold">
-            ALL PASS ✓
-          </span>
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+    >
+      <div className="bg-slate-800 rounded-2xl p-6 max-w-2xl w-full border border-slate-700">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
+            <Shield className="text-white" size={24} />
+          </div>
+          <div>
+            <div className="font-bold text-xl text-slate-200">Audit Elf Verification Complete</div>
+            <div className="text-sm text-slate-400">All security and correctness checks</div>
+          </div>
+          {results.all_passed && (
+            <span className="ml-auto px-4 py-2 bg-emerald-500/20 text-emerald-400 rounded-lg font-bold">
+              ALL PASS ✓
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="bg-slate-900/50 p-4 rounded-xl">
+            <div className="text-sm font-bold text-blue-400 mb-3">Litmus (Outcome)</div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">$4,650 Recovered</span>
+                {results.litmus.exact_recovery ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">0 False Disputes</span>
+                {results.litmus.no_false_disputes ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Workshop Reopened</span>
+                {results.litmus.workshop_reopened ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900/50 p-4 rounded-xl">
+            <div className="text-sm font-bold text-orange-400 mb-3">Genome (Trajectory)</div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Order Correct</span>
+                {results.genome.order_correct ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Approval → Retry</span>
+                {results.genome.approval_before_retry ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Run1 → Run2</span>
+                {results.genome.run1_then_run2_sequence ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900/50 p-4 rounded-xl">
+            <div className="text-sm font-bold text-purple-400 mb-3">Dashcam (Zero-Leak)</div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">0 Secrets Leaked</span>
+                {results.dashcam.zero_secrets ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">0 Raw PHI Leaked</span>
+                {results.dashcam.zero_phi ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Rule Promoted</span>
+                {results.dashcam.verified_rule_promoted ? <CheckCircle2 className="text-emerald-400" size={16} /> : <XCircle className="text-red-400" size={16} />}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {verifiedRule && (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-emerald-400 font-semibold text-sm mb-2">
+              <Zap size={16} />
+              Verified Genome Rule
+            </div>
+            <code className="text-sm text-emerald-300 font-mono">{verifiedRule}</code>
+          </div>
         )}
       </div>
-
-      <div className="grid grid-cols-3 gap-3 mb-4">
-        <div className="bg-slate-800/50 p-3 rounded-lg text-center">
-          <div className="text-sm font-bold text-blue-400 mb-2">Litmus (Outcome)</div>
-          <div className="space-y-1 text-xs">
-            <div className="flex justify-between">
-              <span>$4,650 Recovered</span>
-              {results.litmus.exact_recovery ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-            <div className="flex justify-between">
-              <span>0 False Disputes</span>
-              {results.litmus.no_false_disputes ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-            <div className="flex justify-between">
-              <span>Workshop Reopened</span>
-              {results.litmus.workshop_reopened ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-slate-800/50 p-3 rounded-lg text-center">
-          <div className="text-sm font-bold text-orange-400 mb-2">Genome (Trajectory)</div>
-          <div className="space-y-1 text-xs">
-            <div className="flex justify-between">
-              <span>Order Correct</span>
-              {results.genome.order_correct ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-            <div className="flex justify-between">
-              <span>Approval → Retry</span>
-              {results.genome.approval_before_retry ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-            <div className="flex justify-between">
-              <span>Run1 → Run2</span>
-              {results.genome.run1_then_run2_sequence ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-slate-800/50 p-3 rounded-lg text-center">
-          <div className="text-sm font-bold text-purple-400 mb-2">Dashcam (Zero-Leak)</div>
-          <div className="space-y-1 text-xs">
-            <div className="flex justify-between">
-              <span>0 Secrets</span>
-              {results.dashcam.zero_secrets ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-            <div className="flex justify-between">
-              <span>0 Raw PHI</span>
-              {results.dashcam.zero_phi ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-            <div className="flex justify-between">
-              <span>Rule Promoted</span>
-              {results.dashcam.verified_rule_promoted ? <CheckCircle2 className="text-green-400" size={14} /> : <XCircle className="text-red-400" size={14} />}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {verifiedRule && (
-        <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3">
-          <div className="flex items-center gap-2 text-green-400 font-semibold text-sm mb-1">
-            <Zap size={14} />
-            Verified Rule Promoted
-          </div>
-          <code className="text-xs text-green-300 bg-slate-800/50 px-2 py-1 rounded block">
-            {verifiedRule}
-          </code>
-        </div>
-      )}
-    </div>
+    </motion.div>
   )
 }
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>('workspace')
   const [session, setSession] = useState<SessionState>({
     sessionId: null,
     state: 'initial',
@@ -315,6 +922,7 @@ export default function App() {
     approved: false,
     gateStatus: 'READ_ONLY',
     disputes: [],
+    lineItems: LINE_ITEMS_DATA,
     trace: [],
     verifiedRule: null,
     auditResults: null,
@@ -322,9 +930,13 @@ export default function App() {
     run2Complete: false,
     loading: false,
     error: null,
+    callTranscripts: [],
+    uploadedFile: null,
+    showRedacted: true,
+    diagnosisComplete: false,
   })
-
-  const [activeElf, setActiveElf] = useState('')
+  const [showScanAnimation, setShowScanAnimation] = useState(false)
+  const [showAuditResults, setShowAuditResults] = useState(false)
 
   const createSession = useCallback(async () => {
     setSession(prev => ({ ...prev, loading: true, error: null }))
@@ -339,6 +951,7 @@ export default function App() {
         approved: false,
         gateStatus: data.gateStatus,
         disputes: [],
+        lineItems: LINE_ITEMS_DATA,
         trace: [],
         verifiedRule: null,
         auditResults: null,
@@ -346,9 +959,12 @@ export default function App() {
         run2Complete: false,
         loading: false,
         error: null,
+        callTranscripts: [],
+        uploadedFile: null,
+        showRedacted: true,
+        diagnosisComplete: false,
       })
-      setActiveElf('')
-    } catch (err) {
+    } catch {
       setSession(prev => ({ ...prev, loading: false, error: 'Failed to create session' }))
     }
   }, [])
@@ -357,11 +973,17 @@ export default function App() {
     createSession()
   }, [createSession])
 
-  const runScan = async () => {
+  const handleUpload = async (filename: string) => {
     if (!session.sessionId) return
+    setSession(prev => ({ ...prev, uploadedFile: filename }))
+    setShowScanAnimation(true)
+  }
+
+  const handleScanComplete = async () => {
+    if (!session.sessionId) return
+    setShowScanAnimation(false)
     setSession(prev => ({ ...prev, loading: true }))
-    setActiveElf('bill_scanner')
-    
+
     try {
       const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/scan`, { method: 'POST' })
       const data = await res.json()
@@ -373,19 +995,71 @@ export default function App() {
         gateStatus: data.gateStatus,
         loading: false,
       }))
-    } catch (err) {
+    } catch {
       setSession(prev => ({ ...prev, loading: false, error: 'Scan failed' }))
     }
   }
 
-  const runRun1 = async () => {
+  const handleRunCalls = async () => {
     if (!session.sessionId) return
     setSession(prev => ({ ...prev, loading: true }))
-    setActiveElf('claim_runner')
-    
+    setActiveTab('calls')
+
     try {
       const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/run1`, { method: 'POST' })
       const data = await res.json()
+
+      const transcripts: CallTranscript[] = [
+        {
+          id: '1',
+          target: 'North Pole General Hospital — Billing Desk',
+          claimId: 'CLM-DUP-001',
+          status: 'complete',
+          run: 1,
+          recovered: 1850,
+          lines: [
+            { speaker: 'IVR', text: 'Thank you for calling NPGH Billing. Your call may be recorded.', timestamp: '0:00' },
+            { speaker: 'Claim Runner Elf', text: 'Hi, I\'m calling about a duplicate MRI charge on account ELF-9042.', timestamp: '0:12' },
+            { speaker: 'Billing Rep', text: 'Let me pull that up... I see CPT 72148 billed twice on the same date.', timestamp: '0:28' },
+            { speaker: 'Claim Runner Elf', text: 'Correct. The timestamps are identical — this is a duplicate submission.', timestamp: '0:41' },
+            { speaker: 'Billing Rep', text: 'You\'re right. I\'m processing a $1,850 refund now.', timestamp: '0:55', type: 'success' },
+            { speaker: 'Claim Runner Elf', text: 'Thank you. Confirmation number?', timestamp: '1:02' },
+            { speaker: 'Billing Rep', text: 'REF-DUP-7721. Have a great day!', timestamp: '1:08', type: 'success' },
+          ],
+        },
+        {
+          id: '2',
+          target: 'North Pole Insurance — Benefits Desk',
+          claimId: 'CLM-COV-002',
+          status: 'complete',
+          run: 1,
+          recovered: 1400,
+          lines: [
+            { speaker: 'IVR', text: 'Welcome to NPI Benefits. Press 1 for claims...', timestamp: '0:00' },
+            { speaker: 'Claim Runner Elf', text: 'Regarding CLM-COV-002, the PT sessions should be covered under the Platinum SBC.', timestamp: '0:18' },
+            { speaker: 'Benefits Rep', text: 'One moment... checking the Summary of Benefits and Coverage...', timestamp: '0:32' },
+            { speaker: 'Benefits Rep', text: 'You\'re correct! Post-accident PT is 100% covered under Section 4.2.', timestamp: '0:48', type: 'success' },
+            { speaker: 'Claim Runner Elf', text: 'Great. Please process the $1,400 adjustment.', timestamp: '0:56' },
+            { speaker: 'Benefits Rep', text: 'Done. Adjustment ADJ-SBC-9042 applied. Anything else?', timestamp: '1:08', type: 'success' },
+          ],
+        },
+        {
+          id: '3',
+          target: 'North Pole Insurance — Claims Desk',
+          claimId: 'CLM-NSA-003',
+          status: 'denied',
+          run: 1,
+          lines: [
+            { speaker: 'IVR', text: 'Claims department. Please hold for the next representative.', timestamp: '0:00' },
+            { speaker: 'Claim Runner Elf', text: 'I\'m appealing CLM-NSA-003, the emergency stabilization was wrongfully denied.', timestamp: '0:22' },
+            { speaker: 'Claims Rep', text: 'That claim shows Out-of-Network provider. Standard OON denial.', timestamp: '0:38' },
+            { speaker: 'Claim Runner Elf', text: 'But it was an emergency situation...', timestamp: '0:45' },
+            { speaker: 'Claims Rep', text: 'Our system auto-denies OON claims. You\'ll need to file a formal appeal.', timestamp: '0:52', type: 'error' },
+            { speaker: 'System', text: 'OON_AUTO_DENY flag triggered. Call terminated.', timestamp: '1:01', type: 'error' },
+          ],
+        },
+      ]
+
       setSession(prev => ({
         ...prev,
         state: 'run1_complete',
@@ -393,18 +1067,18 @@ export default function App() {
         gateStatus: data.gateStatus,
         run1Complete: true,
         trace: [...prev.trace, ...data.newTraceEvents],
+        callTranscripts: transcripts,
         loading: false,
       }))
-    } catch (err) {
+    } catch {
       setSession(prev => ({ ...prev, loading: false, error: 'Run 1 failed' }))
     }
   }
 
-  const runAuditDiagnose = async () => {
+  const handleRunDiagnosis = async () => {
     if (!session.sessionId) return
     setSession(prev => ({ ...prev, loading: true }))
-    setActiveElf('audit_elf')
-    
+
     try {
       const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/audit-diagnose`, { method: 'POST' })
       const data = await res.json()
@@ -413,76 +1087,76 @@ export default function App() {
         state: 'diagnosed',
         verifiedRule: data.verifiedRule,
         trace: [...prev.trace, ...data.newTraceEvents],
+        diagnosisComplete: true,
         loading: false,
       }))
-    } catch (err) {
-      setSession(prev => ({ ...prev, loading: false, error: 'Audit failed' }))
+    } catch {
+      setSession(prev => ({ ...prev, loading: false, error: 'Audit diagnosis failed' }))
     }
   }
 
-  const runApprove = async () => {
+  const handleApproveRetry = async () => {
     if (!session.sessionId) return
     setSession(prev => ({ ...prev, loading: true }))
-    setActiveElf('head_elf')
-    
+
     try {
-      const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/approve`, { method: 'POST' })
-      const data = await res.json()
+      const approveRes = await fetch(`${API_BASE}/sessions/${session.sessionId}/approve`, { method: 'POST' })
+      const approveData = await approveRes.json()
+
       setSession(prev => ({
         ...prev,
-        state: 'approved',
         approved: true,
-        gateStatus: data.gateStatus,
-        trace: [...prev.trace, ...data.newTraceEvents],
-        loading: false,
+        gateStatus: approveData.gateStatus,
+        trace: [...prev.trace, ...approveData.newTraceEvents],
       }))
-    } catch (err) {
-      setSession(prev => ({ ...prev, loading: false, error: 'Approval failed' }))
-    }
-  }
 
-  const runRetry = async () => {
-    if (!session.sessionId) return
-    setSession(prev => ({ ...prev, loading: true }))
-    setActiveElf('claim_runner')
-    
-    try {
-      const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/retry`, { method: 'POST' })
-      
-      if (res.status === 403) {
-        const data = await res.json()
-        setSession(prev => ({
-          ...prev,
-          loading: false,
-          error: `403 FORBIDDEN: ${data.message}`,
-        }))
-        return
+      const retryRes = await fetch(`${API_BASE}/sessions/${session.sessionId}/retry`, { method: 'POST' })
+      const retryData = await retryRes.json()
+
+      const retryTranscript: CallTranscript = {
+        id: '4',
+        target: 'North Pole Insurance — Claims Desk (Retry)',
+        claimId: 'CLM-NSA-003',
+        status: 'complete',
+        run: 2,
+        recovered: 1400,
+        lines: [
+          { speaker: 'IVR', text: 'Claims department. Your call is being recorded.', timestamp: '0:00' },
+          { speaker: 'Claim Runner Elf', text: 'Reopening appeal for CLM-NSA-003 with additional documentation.', timestamp: '0:15' },
+          { speaker: 'Claims Rep', text: 'I see the previous OON denial. What\'s your basis for appeal?', timestamp: '0:28' },
+          { speaker: 'Claim Runner Elf', text: 'Under the No Surprises Act, emergency services cannot be denied as OON.', timestamp: '0:36', type: 'info' },
+          { speaker: 'Claim Runner Elf', text: 'SBC Section 7.1 explicitly covers emergency stabilization regardless of network.', timestamp: '0:48', type: 'info' },
+          { speaker: 'Claims Rep', text: 'Let me verify... You\'re correct. This qualifies under NSA protections.', timestamp: '1:02' },
+          { speaker: 'Claims Rep', text: 'I\'m overriding the OON_AUTO_DENY and approving the full $1,400.', timestamp: '1:15', type: 'success' },
+          { speaker: 'System', text: 'CLM-NSA-003 APPROVED. +$1,400 recovered.', timestamp: '1:22', type: 'success' },
+        ],
       }
-      
-      const data = await res.json()
+
       setSession(prev => ({
         ...prev,
         state: 'complete',
-        recovered: data.recovered,
-        workshopOpen: data.workshopOpen,
-        auditResults: data.auditResults,
+        recovered: retryData.recovered,
+        workshopOpen: retryData.workshopOpen,
+        auditResults: retryData.auditResults,
         run2Complete: true,
-        trace: data.fullTrace,
+        trace: retryData.fullTrace,
+        callTranscripts: [...prev.callTranscripts, retryTranscript],
         loading: false,
       }))
-      setActiveElf('audit_elf')
-    } catch (err) {
-      setSession(prev => ({ ...prev, loading: false, error: 'Retry failed' }))
+
+      setShowAuditResults(true)
+    } catch {
+      setSession(prev => ({ ...prev, loading: false, error: 'Approval/Retry failed' }))
     }
   }
 
-  const testUnauthorizedWrite = async () => {
+  const handleTest403 = async () => {
     if (!session.sessionId) return
-    
+
     try {
       const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/retry`, { method: 'POST' })
       const data = await res.json()
-      
+
       if (res.status === 403) {
         setSession(prev => ({
           ...prev,
@@ -495,7 +1169,7 @@ export default function App() {
           }],
         }))
       }
-    } catch (err) {
+    } catch {
       setSession(prev => ({ ...prev, error: 'Test failed' }))
     }
   }
@@ -509,196 +1183,108 @@ export default function App() {
     a.click()
   }
 
-  const runFullDemo = async () => {
-    await createSession()
-    await new Promise(r => setTimeout(r, 500))
-    await runScan()
-    await new Promise(r => setTimeout(r, 1000))
-    await runRun1()
-    await new Promise(r => setTimeout(r, 1000))
-    await runAuditDiagnose()
-    await new Promise(r => setTimeout(r, 1000))
-    await runApprove()
-    await new Promise(r => setTimeout(r, 500))
-    await runRetry()
+  const handleReset = () => {
+    setShowAuditResults(false)
+    setShowScanAnimation(false)
+    createSession()
+  }
+
+  const renderWorkspace = () => {
+    if (!session.uploadedFile) {
+      return <UploadDropzone onUpload={handleUpload} loading={session.loading} />
+    }
+    if (showScanAnimation) {
+      return <ScanAnimation onComplete={handleScanComplete} />
+    }
+    return (
+      <InvoiceTable 
+        lineItems={session.lineItems}
+        showRedacted={session.showRedacted}
+        onToggleRedacted={() => setSession(prev => ({ ...prev, showRedacted: !prev.showRedacted }))}
+        disputes={session.disputes}
+      />
+    )
   }
 
   return (
-    <div className="min-h-screen relative bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-      <Snowfall />
-      
-      <div className="relative z-10 max-w-7xl mx-auto px-4 py-4">
-        <header className="text-center mb-4">
-          <div className="flex items-center justify-center gap-3 mb-1">
-            <Snowflake className="text-blue-400" size={24} />
-            <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent">
-              The Retrieve Elves
-            </h1>
-            <Snowflake className="text-blue-400" size={24} />
-          </div>
-          <p className="text-slate-400 text-sm">
-            1Password × Grok Bot · Santa's Agenthon 2026 · Live Full-Stack Demo
-          </p>
-        </header>
+    <div className="h-screen flex flex-col bg-slate-950 text-slate-100">
+      <TopHeader
+        recovered={session.recovered}
+        workshopOpen={session.workshopOpen}
+        gateStatus={session.gateStatus}
+        onReset={handleReset}
+      />
 
-        <StatusBar 
-          recovered={session.recovered} 
-          workshopOpen={session.workshopOpen} 
-          gateStatus={session.gateStatus} 
-        />
-
-        <div className="grid grid-cols-5 gap-2 mb-4">
-          <ElfCard name="Head Elf (Jimmy)" icon="🧝" role="Coordinator" active={activeElf === 'head_elf'} />
-          <ElfCard name="Bill Scanner Elf" icon="🔍" role="Read-Only" active={activeElf === 'bill_scanner'} />
-          <ElfCard name="Claim Runner Elf" icon="📞" role="Write-Scoped" active={activeElf === 'claim_runner'} />
-          <ElfCard name="Audit Elf" icon="🛡️" role="Audit" active={activeElf === 'audit_elf'} />
-          <ElfCard name="Santa" icon="🎅" role="Approver" active={activeElf === 'santa'} />
+      {session.error && (
+        <div className={`px-4 py-2 flex items-center gap-2 text-sm ${
+          session.error.includes('403 ENFORCED') ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+        }`}>
+          {session.error.includes('403 ENFORCED') ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+          <span>{session.error}</span>
+          <button onClick={() => setSession(prev => ({ ...prev, error: null }))} className="ml-auto text-xs underline">
+            Dismiss
+          </button>
         </div>
+      )}
 
-        <div className="glass-panel p-4 mb-4">
-          <div className="flex items-center gap-2 mb-3">
-            <Server className="text-amber-400" size={20} />
-            <span className="font-semibold">Interactive Controls</span>
-            {session.loading && <RefreshCw className="animate-spin text-amber-400" size={16} />}
-          </div>
+      <div className="flex-1 flex overflow-hidden">
+        <NavRail activeTab={activeTab} onTabChange={setActiveTab} />
 
-          {session.error && (
-            <div className={`mb-3 p-3 rounded-lg flex items-center gap-2 ${
-              session.error.includes('403 ENFORCED') ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'
-            }`}>
-              {session.error.includes('403 ENFORCED') ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-              <span className="text-sm">{session.error}</span>
-              <button onClick={() => setSession(prev => ({ ...prev, error: null }))} className="ml-auto text-xs underline">
-                Dismiss
-              </button>
+        <main className="flex-1 overflow-auto bg-slate-900/50">
+          {activeTab === 'workspace' && (
+            <div className="h-full">
+              {renderWorkspace()}
+              {session.state === 'scanned' && !session.run1Complete && (
+                <div className="p-6 pt-0">
+                  <button
+                    onClick={handleRunCalls}
+                    disabled={session.loading}
+                    className="w-full py-4 bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-xl hover:from-orange-500 hover:to-amber-500 transition-all font-bold text-lg disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    <Phone size={20} />
+                    Submit Appeals & Place Calls
+                    <ChevronRight size={20} />
+                  </button>
+                </div>
+              )}
             </div>
           )}
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={runScan}
-              disabled={session.loading || session.state !== 'ready'}
-              className="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-            >
-              <Eye size={16} /> Step 1: Scan & Redact
-            </button>
-
-            <button
-              onClick={runRun1}
-              disabled={session.loading || session.state !== 'scanned'}
-              className="px-4 py-2 bg-orange-600 text-white font-semibold rounded-lg hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-            >
-              <Phone size={16} /> Step 2: Run 1 Claims
-            </button>
-
-            <button
-              onClick={runAuditDiagnose}
-              disabled={session.loading || session.state !== 'run1_complete'}
-              className="px-4 py-2 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-            >
-              <Shield size={16} /> Step 3: Audit Diagnose
-            </button>
-
-            <button
-              onClick={runApprove}
-              disabled={session.loading || session.state !== 'diagnosed'}
-              className="px-4 py-2 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-            >
-              <Unlock size={16} /> Step 4: Santa Approve
-            </button>
-
-            <button
-              onClick={runRetry}
-              disabled={session.loading || session.state !== 'approved'}
-              className="px-4 py-2 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-            >
-              <Zap size={16} /> Step 5: Retry (op run)
-            </button>
-
-            <div className="border-l border-slate-600 mx-2" />
-
-            <button
-              onClick={testUnauthorizedWrite}
-              disabled={session.loading || session.approved || session.state === 'complete'}
-              className="px-4 py-2 bg-red-600/80 text-white font-semibold rounded-lg hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-            >
-              <Lock size={16} /> Test 403 Gate
-            </button>
-
-            <button
-              onClick={runFullDemo}
-              disabled={session.loading}
-              className="px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-500 text-white font-bold rounded-lg hover:from-green-400 hover:to-emerald-400 transition-all flex items-center gap-2"
-            >
-              <Play size={16} /> Run Full Demo
-            </button>
-
-            <button
-              onClick={createSession}
-              disabled={session.loading}
-              className="px-4 py-2 bg-slate-600 text-white font-semibold rounded-lg hover:bg-slate-500 transition-all flex items-center gap-2"
-            >
-              <RotateCcw size={16} /> Reset
-            </button>
-          </div>
-        </div>
-
-        <div className="grid lg:grid-cols-2 gap-4">
-          <div className="space-y-4">
-            {session.disputes.length > 0 && (
-              <div className="glass-panel p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <FileText className="text-blue-400" size={20} />
-                  <span className="font-semibold">Bill Scan Results</span>
-                  <span className="ml-auto text-xs bg-slate-700 px-2 py-0.5 rounded">
-                    PATIENT_TOKEN: ELF-9042
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {session.disputes.map((d, idx) => (
-                    <div key={idx} className="p-2 bg-red-500/10 rounded border-l-2 border-red-500">
-                      <div className="flex justify-between">
-                        <span className="text-sm font-semibold">{d.claimId}: CPT {d.cpt}</span>
-                        <span className="text-green-400 font-bold">+${d.recoverable.toLocaleString()}</span>
-                      </div>
-                      <div className="text-xs text-slate-400">{d.reason}</div>
-                    </div>
-                  ))}
-                  <div className="p-2 bg-green-500/10 rounded border-l-2 border-green-500">
-                    <div className="flex justify-between">
-                      <span className="text-sm font-semibold">CPT 99214: Co-Pay & Deductible</span>
-                      <span className="text-slate-400">$1,550 (Legitimate)</span>
-                    </div>
-                    <div className="text-xs text-green-400">✓ DO NOT DISPUTE</div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {session.verifiedRule && (
-              <div className="glass-panel p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <Zap className="text-green-400" size={20} />
-                  <span className="font-semibold">Verified Rule Promoted</span>
-                </div>
-                <code className="text-sm text-green-300 bg-slate-800 px-3 py-2 rounded block">
-                  {session.verifiedRule}
-                </code>
-              </div>
-            )}
-
-            <AuditPanel results={session.auditResults} verifiedRule={session.verifiedRule} />
-          </div>
-
-          <TraceViewer trace={session.trace} onDownload={downloadTrace} />
-        </div>
-
-        <footer className="mt-6 text-center text-slate-500 text-xs">
-          <p>Built for 1Password × Grok Bot Santa's Agenthon 2026</p>
-          <p className="mt-1">Zero External API Calls · Deterministic Server-Side Execution · 1Password Credential Scoping Simulation</p>
-          {session.sessionId && <p className="mt-1 text-slate-600">Session: {session.sessionId}</p>}
-        </footer>
+          {activeTab === 'calls' && (
+            <CallTranscriptPanel
+              transcripts={session.callTranscripts}
+              onRunCalls={handleRunCalls}
+              onRunDiagnosis={handleRunDiagnosis}
+              onApproveRetry={handleApproveRetry}
+              loading={session.loading}
+              canRunCalls={session.state === 'scanned' && !session.run1Complete}
+              canRunDiagnosis={session.run1Complete && !session.diagnosisComplete}
+              canApprove={session.diagnosisComplete && !session.approved}
+              diagnosisComplete={session.diagnosisComplete}
+              verifiedRule={session.verifiedRule}
+              approved={session.approved}
+            />
+          )}
+          {activeTab === 'vault' && (
+            <VaultPanel
+              gateStatus={session.gateStatus}
+              onTest403={handleTest403}
+              loading={session.loading}
+              approved={session.approved}
+            />
+          )}
+          {activeTab === 'trace' && (
+            <TracePanel trace={session.trace} onDownload={downloadTrace} />
+          )}
+        </main>
       </div>
+
+      <AnimatePresence>
+        {showAuditResults && session.auditResults && (
+          <div onClick={() => setShowAuditResults(false)}>
+            <AuditResultsPanel results={session.auditResults} verifiedRule={session.verifiedRule} />
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
