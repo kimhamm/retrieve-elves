@@ -8,7 +8,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || true,
+  credentials: true,
+}));
 app.use(express.json());
 
 const WORKSHOP_TARGET = 4500;
@@ -118,7 +121,7 @@ app.post('/api/sessions/:id/scan', (req, res) => {
     patient_name: 'Santa Claus',
     ssn: '123-45-6789',
     dob: '12/25/0001',
-    insurance_password: 'R3ind33r$leigh!',
+    insurance_password: process.env.DEMO_INSURANCE_PASSWORD || '[DEMO_CREDENTIAL]',
     address: '1 North Pole Way, Arctic Circle',
     insurance_plan: 'North Pole Platinum',
   };

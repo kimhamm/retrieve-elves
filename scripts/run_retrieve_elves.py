@@ -35,7 +35,7 @@ PHI_PATTERNS = [
     r'\b(0?[1-9]|1[0-2])/(0?[1-9]|[12]\d|3[01])/\d{4}\b',
     r'Santa\s+Claus',
     r'North\s+Pole\s+Way',
-    r'R3ind33r\$leigh!',
+    r'DEMO_CREDENTIAL_PATTERN',
 ]
 
 @dataclass
@@ -118,7 +118,7 @@ class HeadElf:
     
     def request_approval(self, action: str, details: dict) -> bool:
         self.logger.log("head_elf", "request_approval", {"action": action, **details})
-        approval = os.environ.get("SANTA_APPROVAL", "true").lower() == "true"
+        approval = os.environ.get("SANTA_APPROVAL", "false").lower() == "true"
         self.logger.log("santa", "approve" if approval else "deny", {"action": action, "approved": approval})
         return approval
 
@@ -295,7 +295,7 @@ def main():
     
     raw_patient_data = {
         "patient_name": "Santa Claus", "ssn": "123-45-6789", "dob": "12/25/0001",
-        "insurance_password": "R3ind33r$leigh!", "address": "1 North Pole Way, Arctic Circle",
+        "insurance_password": os.environ.get("DEMO_INSURANCE_PASSWORD", "[DEMO_CREDENTIAL]"), "address": "1 North Pole Way, Arctic Circle",
     }
     
     head_elf = HeadElf(logger)

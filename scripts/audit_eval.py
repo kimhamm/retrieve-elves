@@ -36,7 +36,7 @@ PHI_PATTERNS = [
     (r'\b(0?[1-9]|1[0-2])/(0?[1-9]|[12]\d|3[01])/\d{4}\b', "DOB pattern"),
     (r'Santa\s+Claus', "Patient name"),
     (r'North\s+Pole\s+Way', "Patient address"),
-    (r'R3ind33r', "Insurance password fragment"),
+    (r'DEMO_CREDENTIAL_PATTERN', "Insurance password fragment"),
 ]
 
 @dataclass
