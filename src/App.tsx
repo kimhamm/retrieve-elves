@@ -973,19 +973,55 @@ export default function App() {
     createSession()
   }, [createSession])
 
+  const ensureSession = async (): Promise<string | null> => {
+    if (session.sessionId) return session.sessionId
+    
+    try {
+      const res = await fetch(`${API_BASE}/sessions`, { method: 'POST' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      setSession(prev => ({
+        ...prev,
+        sessionId: data.sessionId,
+        state: 'ready',
+        gateStatus: data.gateStatus,
+        loading: false,
+        error: null,
+      }))
+      return data.sessionId
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      setSession(prev => ({ ...prev, loading: false, error: `Failed to create session: ${message}` }))
+      return null
+    }
+  }
+
   const handleUpload = async (filename: string) => {
-    if (!session.sessionId) return
-    setSession(prev => ({ ...prev, uploadedFile: filename }))
+    setSession(prev => ({ ...prev, loading: true, error: null }))
+    
+    const sid = session.sessionId || await ensureSession()
+    if (!sid) {
+      setSession(prev => ({ ...prev, loading: false, error: 'Could not create session. Please try again.' }))
+      return
+    }
+    
+    setSession(prev => ({ ...prev, uploadedFile: filename, loading: false }))
     setShowScanAnimation(true)
   }
 
   const handleScanComplete = async () => {
-    if (!session.sessionId) return
     setShowScanAnimation(false)
-    setSession(prev => ({ ...prev, loading: true }))
+    setSession(prev => ({ ...prev, loading: true, error: null }))
+    
+    const sid = session.sessionId || await ensureSession()
+    if (!sid) {
+      setSession(prev => ({ ...prev, loading: false, error: 'Session not available. Please reset and try again.' }))
+      return
+    }
 
     try {
-      const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/scan`, { method: 'POST' })
+      const res = await fetch(`${API_BASE}/sessions/${sid}/scan`, { method: 'POST' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       setSession(prev => ({
         ...prev,
@@ -995,18 +1031,25 @@ export default function App() {
         gateStatus: data.gateStatus,
         loading: false,
       }))
-    } catch {
-      setSession(prev => ({ ...prev, loading: false, error: 'Scan failed' }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      setSession(prev => ({ ...prev, loading: false, error: `Scan failed: ${message}` }))
     }
   }
 
   const handleRunCalls = async () => {
-    if (!session.sessionId) return
-    setSession(prev => ({ ...prev, loading: true }))
+    setSession(prev => ({ ...prev, loading: true, error: null }))
     setActiveTab('calls')
+    
+    const sid = session.sessionId || await ensureSession()
+    if (!sid) {
+      setSession(prev => ({ ...prev, loading: false, error: 'Session not available. Please reset and try again.' }))
+      return
+    }
 
     try {
-      const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/run1`, { method: 'POST' })
+      const res = await fetch(`${API_BASE}/sessions/${sid}/run1`, { method: 'POST' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
 
       const transcripts: CallTranscript[] = [
@@ -1070,17 +1113,24 @@ export default function App() {
         callTranscripts: transcripts,
         loading: false,
       }))
-    } catch {
-      setSession(prev => ({ ...prev, loading: false, error: 'Run 1 failed' }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      setSession(prev => ({ ...prev, loading: false, error: `Run 1 failed: ${message}` }))
     }
   }
 
   const handleRunDiagnosis = async () => {
-    if (!session.sessionId) return
-    setSession(prev => ({ ...prev, loading: true }))
+    setSession(prev => ({ ...prev, loading: true, error: null }))
+    
+    const sid = session.sessionId || await ensureSession()
+    if (!sid) {
+      setSession(prev => ({ ...prev, loading: false, error: 'Session not available. Please reset and try again.' }))
+      return
+    }
 
     try {
-      const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/audit-diagnose`, { method: 'POST' })
+      const res = await fetch(`${API_BASE}/sessions/${sid}/audit-diagnose`, { method: 'POST' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       setSession(prev => ({
         ...prev,
@@ -1090,17 +1140,24 @@ export default function App() {
         diagnosisComplete: true,
         loading: false,
       }))
-    } catch {
-      setSession(prev => ({ ...prev, loading: false, error: 'Audit diagnosis failed' }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      setSession(prev => ({ ...prev, loading: false, error: `Audit diagnosis failed: ${message}` }))
     }
   }
 
   const handleApproveRetry = async () => {
-    if (!session.sessionId) return
-    setSession(prev => ({ ...prev, loading: true }))
+    setSession(prev => ({ ...prev, loading: true, error: null }))
+    
+    const sid = session.sessionId || await ensureSession()
+    if (!sid) {
+      setSession(prev => ({ ...prev, loading: false, error: 'Session not available. Please reset and try again.' }))
+      return
+    }
 
     try {
-      const approveRes = await fetch(`${API_BASE}/sessions/${session.sessionId}/approve`, { method: 'POST' })
+      const approveRes = await fetch(`${API_BASE}/sessions/${sid}/approve`, { method: 'POST' })
+      if (!approveRes.ok) throw new Error(`Approve failed: HTTP ${approveRes.status}`)
       const approveData = await approveRes.json()
 
       setSession(prev => ({
@@ -1110,7 +1167,8 @@ export default function App() {
         trace: [...prev.trace, ...approveData.newTraceEvents],
       }))
 
-      const retryRes = await fetch(`${API_BASE}/sessions/${session.sessionId}/retry`, { method: 'POST' })
+      const retryRes = await fetch(`${API_BASE}/sessions/${sid}/retry`, { method: 'POST' })
+      if (!retryRes.ok) throw new Error(`Retry failed: HTTP ${retryRes.status}`)
       const retryData = await retryRes.json()
 
       const retryTranscript: CallTranscript = {
@@ -1145,16 +1203,23 @@ export default function App() {
       }))
 
       setShowAuditResults(true)
-    } catch {
-      setSession(prev => ({ ...prev, loading: false, error: 'Approval/Retry failed' }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      setSession(prev => ({ ...prev, loading: false, error: `Approval/Retry failed: ${message}` }))
     }
   }
 
   const handleTest403 = async () => {
-    if (!session.sessionId) return
+    setSession(prev => ({ ...prev, error: null }))
+    
+    const sid = session.sessionId || await ensureSession()
+    if (!sid) {
+      setSession(prev => ({ ...prev, error: 'Session not available. Please reset and try again.' }))
+      return
+    }
 
     try {
-      const res = await fetch(`${API_BASE}/sessions/${session.sessionId}/retry`, { method: 'POST' })
+      const res = await fetch(`${API_BASE}/sessions/${sid}/retry`, { method: 'POST' })
       const data = await res.json()
 
       if (res.status === 403) {
@@ -1168,9 +1233,12 @@ export default function App() {
             details: { reason: 'APPROVAL_REQUIRED', http_status: 403 },
           }],
         }))
+      } else {
+        setSession(prev => ({ ...prev, error: 'Unexpected: 403 was not enforced!' }))
       }
-    } catch {
-      setSession(prev => ({ ...prev, error: 'Test failed' }))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error'
+      setSession(prev => ({ ...prev, error: `Test failed: ${message}` }))
     }
   }
 
