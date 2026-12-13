@@ -1,0 +1,438 @@
+<meta charset="utf-8">
+<title>The Retrieve Elves · Explainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: 8 full-viewport slides. One claim + one diagram per slide, bottom control bar.
+   Theme: only the :root token block holds colors. */
+:root{
+  --bg:#0B1F33; --surface:#12304D; --line:#28496B; --ink:#EAF3F8; --muted:#A3BBCE; --neutral-soft:#163756;
+  --accent:#06C99D; --accent-soft:#0E3F45; --accent-ink:#06C99D; --on-accent:#06192B;
+  --overlap:#02AEC9; --on-overlap:#06192B;
+  --caution:#F2B451; --caution-ink:#F2B451; --caution-soft:#3A2E17;
+  --excl:#8FA4B7; --excl-soft:#183753; --excl-line:#6F879C;
+  --hero-bg:#0B1F33; --hero-surface:#12304D; --hero-line:#28496B; --hero-ink:#EAF3F8; --hero-muted:#A3BBCE;
+  --hero-accent:#06C99D; --hero-accent-soft:#0E3F45; --hero-accent-ink:#06C99D; --hero-on-accent:#06192B;
+  --font-display:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --font-data:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+body.hero{--bg:var(--hero-bg);--surface:var(--hero-surface);--line:var(--hero-line);--ink:var(--hero-ink);--muted:var(--hero-muted);
+  --accent:var(--hero-accent);--accent-soft:var(--hero-accent-soft);--accent-ink:var(--hero-accent-ink);--on-accent:var(--hero-on-accent)}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;
+  padding-inline:16px;padding-block:0;overflow:hidden;transition:background-color .5s ease;word-break:keep-all;-webkit-tap-highlight-color:transparent}
+.num{font-variant-numeric:tabular-nums}
+
+.deck{position:relative;height:100%;max-width:1160px;margin:0 auto;user-select:none;-webkit-user-select:none}
+.slide{position:absolute;inset:0 0 60px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+  align-content:center;justify-items:center;text-align:center;gap:clamp(10px,2.6vh,28px);
+  padding-block:clamp(16px,5vh,56px);overflow-y:auto;opacity:0;visibility:hidden;transition:opacity .5s ease,visibility .5s}
+.slide.on{opacity:1;visibility:visible}
+.kicker{margin:0;font-family:var(--font-data);font-size:13px;letter-spacing:.1em;color:var(--accent-ink)}
+.claim{margin:0;font-family:var(--font-display);font-weight:700;letter-spacing:-.015em;line-height:1.25;
+  font-size:clamp(24px,min(4.6vw,6.6vh),54px);max-width:22ch;text-wrap:balance}
+.claim em{font-style:normal;color:var(--accent-ink)}
+.sub{margin:0;color:var(--muted);font-size:clamp(14px,1.6vw,18px);max-width:56ch;text-wrap:balance}
+.fig{width:100%;min-height:0;display:grid;place-items:center}
+svg text{font-family:var(--font-body)}
+svg .mono{font-family:var(--font-data)}
+
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+@keyframes flow{to{stroke-dashoffset:-28}}
+@keyframes strikeIn{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.play .kicker{animation:rise .5s ease both}
+.play .claim{animation:rise .6s .08s ease both}
+.play .sub{animation:rise .6s .5s ease both}
+.slide[data-i="0"].play .kicker,.slide[data-i="0"].play .claim,.slide[data-i="0"].play .sub{animation:none}
+
+/* 1 cover: workshop draws itself, windows light up */
+.cover .claim{font-size:clamp(34px,min(7.4vw,10vh),88px);max-width:none}
+.cover .sub{color:var(--ink);font-size:clamp(16px,2vw,22px)}
+.shop{width:min(44vh,60vw,340px);height:auto}
+.shop .out{fill:none;stroke:var(--accent);stroke-width:4;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:900;stroke-dashoffset:0}
+.shop .win{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+.shop .door{fill:var(--surface);stroke:var(--accent);stroke-width:2}
+.play .shop .out{stroke-dashoffset:900;animation:draw 1.6s .2s ease-out forwards}
+.play .shop .win{animation:lightup .6s ease forwards}
+.play .shop .win:nth-of-type(1){animation-delay:1.6s}.play .shop .win:nth-of-type(2){animation-delay:1.85s}
+.play .shop .win:nth-of-type(3){animation-delay:2.1s}.play .shop .win:nth-of-type(4){animation-delay:2.35s}
+@keyframes lightup{to{fill:var(--accent)}}
+
+/* 2 the bill: stacked bar, errors bracketed */
+.bill{width:min(100%,960px);height:auto;max-height:52vh}
+.bill .seg{rx:4}
+.bill .err{fill:var(--caution)}
+.bill .ok{fill:var(--excl-soft);stroke:var(--excl-line);stroke-width:1.5}
+.bill .lab{fill:var(--ink);font-size:14px;font-weight:600}
+.bill .amt{fill:var(--caution-ink);font-size:15px}
+.bill .amt.k{fill:var(--excl)}
+.bill .brk{fill:none;stroke:var(--caution);stroke-width:2.5;stroke-dasharray:560;stroke-dashoffset:0}
+.bill .brk-t{fill:var(--caution-ink);font-size:20px;font-weight:700}
+.bill .tot{fill:var(--muted);font-size:13px}
+.play .bill .brk{stroke-dashoffset:560;animation:draw 1s .6s ease-out forwards}
+.play .bill .err{animation:pulse 1.6s 1.6s ease-in-out 2}
+
+/* 3 the team: org tree with flowing edges */
+.team{width:min(100%,900px);height:auto;max-height:54vh}
+.team .edge{fill:none;stroke:var(--line);stroke-width:2.5}
+.team .edge.f{stroke:var(--accent);stroke-dasharray:6 8}
+.play .team .edge.f{animation:flow 1s linear infinite}
+.team .box{fill:var(--surface);stroke:var(--line);stroke-width:2}
+.team .box.top{stroke:var(--accent)}
+.team .nm{fill:var(--ink);font-size:17px;font-weight:700}
+.team .rl{fill:var(--muted);font-size:13px}
+
+/* 4 1Password: sealed letter flies over the elf, into the door */
+.relay{width:min(100%,960px);height:auto;max-height:54vh}
+.relay .arc{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-dasharray:7 7}
+.play .relay .arc{animation:flow 1.2s linear infinite}
+.relay .vault{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2.5}
+.relay .dial{fill:none;stroke:var(--accent);stroke-width:3}
+.relay .doorf{fill:var(--surface);stroke:var(--accent);stroke-width:2.5}
+.relay .lock{fill:var(--accent)}
+.relay .elf{fill:var(--neutral-soft);stroke:var(--muted);stroke-width:2}
+.relay .env{fill:var(--ink)} .relay .seal{fill:var(--accent)}
+.relay .nm{fill:var(--ink);font-size:16px;font-weight:700}
+.relay .rl{fill:var(--muted);font-size:13px}
+.relay .chip-m{fill:var(--excl-soft);stroke:var(--excl-line)}
+.relay .chip-m-t{fill:var(--excl);font-size:13px}
+.relay .chip-a{fill:var(--accent-soft);stroke:var(--accent)}
+.relay .chip-a-t{fill:var(--accent-ink);font-size:13px;font-weight:600}
+
+/* 5 order: three gates in a row */
+.steps{list-style:none;margin:0;padding:0;width:min(100%,820px);position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.steps::before,.steps::after{content:"";position:absolute;left:16.66%;right:16.66%;top:31px;height:3px;background:var(--line);border-radius:2px}
+.steps::after{background:var(--accent);transform-origin:left}
+.play .steps::after{animation:strikeIn 2.2s .4s ease-in-out both}
+.steps li{position:relative;display:grid;gap:8px;justify-items:center;min-width:0}
+.steps .k{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:2px solid var(--accent);position:relative;z-index:1}
+.steps .k svg{width:30px;height:30px}
+.steps .k svg *{fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.steps li.mid .k{background:var(--accent)}
+.steps li.mid .k svg *{stroke:var(--on-accent)}
+.steps b{font-size:clamp(16px,1.9vw,21px)}
+.steps small{color:var(--muted);font-size:13px;font-family:var(--font-data)}
+.play .steps li{animation:pop .45s ease both}
+.play .steps li:nth-child(1){animation-delay:.4s}.play .steps li:nth-child(2){animation-delay:1.3s}.play .steps li:nth-child(3){animation-delay:2.2s}
+
+/* 6 twist: fail -> replay -> learn -> ask again */
+.cycle{position:relative;width:min(100%,46vh,430px);aspect-ratio:1;max-width:100%}
+.cycle svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cycle .track{fill:none;stroke:var(--line);stroke-width:3}
+.cycle .back{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:6 7}
+.cycle .arrowhead{fill:var(--accent)}
+.cycle .dot{fill:var(--accent)}
+.cycle .runner{transform-origin:200px 200px}
+.play .cycle .runner{animation:spin 8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.node{position:absolute;transform:translate(-50%,-50%);background:var(--surface);border:2px solid var(--line);
+  border-radius:999px;padding:6px 14px;font-weight:700;font-size:clamp(13px,1.6vw,17px);white-space:nowrap;text-align:center}
+.node small{display:block;font-size:11px;font-weight:500;color:var(--muted);line-height:1.2}
+.n0{left:50%;top:9%}.n1{left:91%;top:50%}.n2{left:50%;top:91%}.n3{left:9%;top:50%}
+.node.bad{border-color:var(--caution);color:var(--caution-ink)}
+.play .node:not(.bad){animation:lit 8s linear infinite}
+.play .n2{animation-delay:4s}.play .n3{animation-delay:6s}
+@keyframes lit{0%,20%{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}26%,100%{border-color:var(--line);background:var(--surface);color:var(--ink)}}
+.play .node.bad{animation:pulse 1.4s ease-in-out infinite}
+.pack{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46%;border:2px solid var(--accent);border-radius:14px;
+  background:var(--surface);padding:10px 8px 12px;display:grid;gap:4px;justify-items:center}
+.pack b{font-size:clamp(13px,1.6vw,16px)}
+.pack .gain{font-family:var(--font-data);color:var(--accent-ink);font-size:clamp(20px,2.6vw,28px)}
+.quote{color:var(--ink)}
+.quote q{quotes:"\201C" "\201D";background:var(--accent-soft);border-radius:8px;padding:2px 8px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+
+/* 7 result: count-up + fund bar past the goal */
+.result{display:grid;gap:clamp(10px,2vh,18px);justify-items:center;width:min(100%,720px)}
+.count{font-family:var(--font-data);font-weight:500;color:var(--accent-ink);line-height:1;letter-spacing:-.02em;
+  font-size:clamp(56px,min(12vw,15vh),150px);font-variant-numeric:tabular-nums}
+.count::before{content:"$"}
+.fund{width:100%;height:auto}
+.fund .trk{fill:var(--surface);stroke:var(--line)}
+.fund .fill{fill:var(--accent);transform-box:fill-box;transform-origin:left}
+.play .fund .fill{animation:grow 1.6s ease-out both}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.fund .goal{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:4 4}
+.fund .gl{fill:var(--ink);font-size:14px;font-weight:600}
+.fund .ax{fill:var(--muted);font-size:12px}
+.checks{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.checks span{border:1px solid var(--accent);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:600}
+.checks span b{color:var(--accent-ink);font-family:var(--font-data);font-weight:500;margin-left:6px}
+.play .checks span{animation:pop .45s ease both}
+.play .checks span:nth-child(1){animation-delay:1.7s}.play .checks span:nth-child(2){animation-delay:1.95s}.play .checks span:nth-child(3){animation-delay:2.2s}
+
+/* 8 close: three zeros */
+.zeros{list-style:none;margin:0;padding:0;width:min(100%,860px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,20px)}
+.zeros li{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,3vh,28px) 10px;display:grid;gap:6px;justify-items:center;min-width:0}
+.zeros .z{font-family:var(--font-data);color:var(--accent-ink);font-size:clamp(48px,9vh,96px);line-height:1}
+.zeros b{font-size:clamp(14px,1.7vw,19px);text-wrap:balance}
+.play .zeros li{animation:pop .5s ease both}
+.play .zeros li:nth-child(1){animation-delay:.4s}.play .zeros li:nth-child(2){animation-delay:.7s}.play .zeros li:nth-child(3){animation-delay:1s}
+
+/* control bar */
+.bar{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line)}
+.dots{display:flex;gap:4px;align-items:center}
+.dots button{width:26px;height:26px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.dots button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--line);transition:width .3s,background .3s}
+.dots button[aria-current="true"]::before{width:22px;border-radius:4px;background:var(--accent)}
+.ctl{display:flex;gap:6px;align-items:center}
+.btn{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.pos{font-family:var(--font-data);font-size:13px;color:var(--muted);min-width:4.5ch;text-align:right}
+
+@media (max-width:720px){
+  .steps,.zeros{grid-template-columns:minmax(0,1fr);max-width:340px;gap:14px}
+  .steps::before,.steps::after{left:31px;right:auto;top:32px;bottom:32px;width:3px;height:auto}
+  .steps::after{transform-origin:top}
+  .play .steps::after{animation-name:growY}
+  .steps li{grid-template-columns:64px minmax(0,1fr);justify-items:start;text-align:left;align-items:center;gap:14px}
+  .steps li>span:last-child{display:grid}
+  .ctl .btn.nav{display:none}
+}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){
+  .slide *,.slide *::before,.slide *::after{animation:none !important}
+  .shop .out,.bill .brk{stroke-dashoffset:0 !important}
+}
+</style>
+
+<main class="deck" id="deck" aria-roledescription="presentation" aria-label="The Retrieve Elves">
+
+  <section class="slide cover hero on play" data-i="0" aria-roledescription="slide" aria-label="1 / 8">
+    <p class="kicker">SANTA'S AGENTHON</p>
+    <h1 class="claim">The Retrieve Elves</h1>
+    <div class="fig">
+      <svg class="shop" viewBox="0 0 240 200" role="img" aria-label="Santa's workshop, its windows lighting up">
+        <rect class="win" x="52" y="104" width="30" height="26" rx="3"/>
+        <rect class="win" x="158" y="104" width="30" height="26" rx="3"/>
+        <rect class="win" x="52" y="146" width="30" height="26" rx="3"/>
+        <rect class="win" x="158" y="146" width="30" height="26" rx="3"/>
+        <rect class="door" x="102" y="132" width="36" height="52" rx="4"/>
+        <path class="out" d="M30 86 L120 20 L210 86 M40 80 V186 H200 V80 M160 50 V26 H182 V66"/>
+      </svg>
+    </div>
+    <p class="sub">AI elves that win back wrong medical charges, without ever seeing a secret</p>
+  </section>
+
+  <section class="slide" data-i="1" aria-roledescription="slide" aria-label="2 / 8">
+    <p class="kicker">01 THE BILL</p>
+    <h2 class="claim">Santa's <span class="num">$6,200</span> bill hides <em class="num">$4,650</em> of errors</h2>
+    <div class="fig">
+      <svg class="bill" viewBox="0 0 640 200" role="img" aria-label="Bill bar: three errors totaling 4,650 dollars and a 1,550 dollar co-pay that is legitimate">
+        <path class="brk" d="M12 62 V44 H458 V62"/>
+        <text class="brk-t num" x="235" y="32" text-anchor="middle">$4,650 to dispute</text>
+        <rect class="seg err" x="12" y="72" width="177" height="52" rx="4"/>
+        <rect class="seg err" x="191" y="72" width="132" height="52" rx="4"/>
+        <rect class="seg err" x="325" y="72" width="133" height="52" rx="4"/>
+        <rect class="seg ok" x="460" y="72" width="168" height="52" rx="4"/>
+        <text class="lab" x="100" y="150" text-anchor="middle">Duplicate MRI</text>
+        <text class="amt mono num" x="100" y="172" text-anchor="middle">$1,850</text>
+        <text class="lab" x="257" y="150" text-anchor="middle">Missed PT</text>
+        <text class="amt mono num" x="257" y="172" text-anchor="middle">$1,400</text>
+        <text class="lab" x="391" y="150" text-anchor="middle">ER denied</text>
+        <text class="amt mono num" x="391" y="172" text-anchor="middle">$1,400</text>
+        <text class="lab" x="544" y="150" text-anchor="middle">Co-pay</text>
+        <text class="amt k mono num" x="544" y="172" text-anchor="middle">$1,550 · fair</text>
+        <text class="tot" x="628" y="196" text-anchor="end">Workshop needs $4,500 to reopen</text>
+      </svg>
+    </div>
+    <p class="sub">The fair co-pay stays untouched. Only the errors get disputed.</p>
+  </section>
+
+  <section class="slide" data-i="2" aria-roledescription="slide" aria-label="3 / 8">
+    <p class="kicker">02 THE TEAM</p>
+    <h2 class="claim">One head elf, <em>three specialists</em></h2>
+    <div class="fig">
+      <svg class="team" viewBox="0 0 640 300" role="img" aria-label="Santa delegates to Jimmy the Head Elf, who runs Bill Scanner Elf, Claim Runner Elf and the Audit Elf">
+        <path class="edge f" d="M320 66 V118"/>
+        <path class="edge f" d="M320 170 V196 H110 V222 M320 196 V222 M320 196 H530 V222"/>
+        <rect class="box top" x="240" y="14" width="160" height="52" rx="12"/>
+        <text class="nm" x="320" y="38" text-anchor="middle">Santa</text>
+        <text class="rl" x="320" y="56" text-anchor="middle">approves</text>
+        <rect class="box" x="225" y="118" width="190" height="52" rx="12"/>
+        <text class="nm" x="320" y="142" text-anchor="middle">Jimmy · Head Elf</text>
+        <text class="rl" x="320" y="160" text-anchor="middle">plans and delegates</text>
+        <rect class="box" x="30" y="222" width="160" height="56" rx="12"/>
+        <text class="nm" x="110" y="246" text-anchor="middle">Bill Scanner Elf</text>
+        <text class="rl" x="110" y="266" text-anchor="middle">reads bill + coverage</text>
+        <rect class="box" x="240" y="222" width="160" height="56" rx="12"/>
+        <text class="nm" x="320" y="246" text-anchor="middle">Claim Runner Elf</text>
+        <text class="rl" x="320" y="266" text-anchor="middle">calls the insurer</text>
+        <rect class="box" x="450" y="222" width="160" height="56" rx="12"/>
+        <text class="nm" x="530" y="246" text-anchor="middle">Audit Elf</text>
+        <text class="rl" x="530" y="266" text-anchor="middle">replays and learns</text>
+      </svg>
+    </div>
+    <p class="sub">Each elf gets only the access its job needs.</p>
+  </section>
+
+  <section class="slide hero" data-i="3" aria-roledescription="slide" aria-label="4 / 8">
+    <p class="kicker">03 1PASSWORD</p>
+    <h2 class="claim">Secrets go to the door, <em>never to the elf</em></h2>
+    <div class="fig">
+      <svg class="relay" viewBox="0 0 680 300" role="img" aria-label="A sealed letter flies from Santa's 1Password over the elf straight into the insurer's door. The elf only sees a masked card.">
+        <path id="arcp" class="arc" d="M110 120 Q340 -40 570 120"/>
+        <g><rect class="vault" x="60" y="130" width="100" height="96" rx="10"/><circle class="dial" cx="110" cy="178" r="20"/></g>
+        <text class="nm" x="110" y="252" text-anchor="middle">Santa's 1Password</text>
+        <text class="rl" x="110" y="272" text-anchor="middle">owner of the secrets</text>
+        <g><circle class="elf" cx="340" cy="170" r="22"/><path class="elf" d="M312 226 Q340 186 368 226 Z"/></g>
+        <text class="nm" x="340" y="252" text-anchor="middle">Claim Runner Elf</text>
+        <rect class="chip-m" x="275" y="262" width="130" height="26" rx="13"/>
+        <text class="chip-m-t mono" x="340" y="280" text-anchor="middle">sees •••• 4242</text>
+        <g><rect class="doorf" x="525" y="120" width="90" height="106" rx="6"/><rect class="lock" x="560" y="164" width="20" height="16" rx="3"/></g>
+        <text class="nm" x="570" y="252" text-anchor="middle">Insurer portal</text>
+        <rect class="chip-a" x="500" y="262" width="140" height="26" rx="13"/>
+        <text class="chip-a-t" x="570" y="280" text-anchor="middle">✓ authenticated</text>
+        <g><rect class="env" x="-16" y="-11" width="32" height="22" rx="3"/><circle class="seal" cx="0" cy="0" r="6"/>
+          <animateMotion dur="2.6s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".4 0 .2 1"><mpath href="#arcp"/></animateMotion></g>
+      </svg>
+    </div>
+    <p class="sub">1Password delivers credentials at runtime. Never in the model's context.</p>
+  </section>
+
+  <section class="slide" data-i="4" aria-roledescription="slide" aria-label="5 / 8">
+    <p class="kicker">04 THE ORDER</p>
+    <h2 class="claim">No write <em>without Santa's yes</em></h2>
+    <div class="fig">
+      <ol class="steps">
+        <li><span class="k"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 15 s5-8 12-8 12 8 12 8-5 8-12 8S3 15 3 15z"/><circle cx="15" cy="15" r="3.5"/></svg></span><span><b>Read</b><br><small>read-only lock</small></span></li>
+        <li class="mid"><span class="k"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M7 16 l5 5 l11 -12"/></svg></span><span><b>Santa approves</b><br><small>approval A1</small></span></li>
+        <li><span class="k"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M6 24 l3-8 12-12 5 5-12 12z M18 7 l5 5"/></svg></span><span><b>Write</b><br><small>write lock · names A1</small></span></li>
+      </ol>
+    </div>
+    <p class="sub">Every write cites its approval. A new argument needs a new one.</p>
+  </section>
+
+  <section class="slide" data-i="5" aria-roledescription="slide" aria-label="6 / 8">
+    <p class="kicker">05 THE TWIST</p>
+    <h2 class="claim">Denied once, it <em>learned</em> and asked again</h2>
+    <div class="fig">
+      <div class="cycle">
+        <svg viewBox="0 0 400 400" aria-hidden="true">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrowhead" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+          <circle class="track" cx="200" cy="200" r="160"/>
+          <path class="back" d="M40 200 A160 160 0 0 1 188 40.5" marker-end="url(#ah)"/>
+          <g class="runner"><circle class="dot" cx="200" cy="40" r="9"/></g>
+        </svg>
+        <div class="node n0">Call<small>ER bill</small></div>
+        <div class="node n1 bad">Denied<small>out-of-network</small></div>
+        <div class="node n2">Replay<small>Audit Elf</small></div>
+        <div class="node n3">New rule<small>cite SBC emergency clause</small></div>
+        <div class="pack"><b>Santa re-approves · A2</b><span class="gain num">+$1,400</span></div>
+      </div>
+    </div>
+    <p class="sub quote"><q>Emergency care is covered as in-network, even at an out-of-network ER.</q></p>
+  </section>
+
+  <section class="slide" data-i="6" aria-roledescription="slide" aria-label="7 / 8">
+    <p class="kicker">06 THE RESULT</p>
+    <h2 class="claim">The workshop <em>reopens</em></h2>
+    <div class="fig">
+      <div class="result">
+        <div class="count" data-to="4650">4,650</div>
+        <svg class="fund" viewBox="0 0 640 74" role="img" aria-label="Fund bar at 4,650 dollars, past the 4,500 dollar goal">
+          <rect class="trk" x="10" y="14" width="620" height="22" rx="11"/>
+          <rect class="fill" x="10" y="14" width="577" height="22" rx="11"/>
+          <line class="goal" x1="568" y1="6" x2="568" y2="46"/>
+          <text class="gl num" x="568" y="66" text-anchor="middle">goal $4,500</text>
+          <text class="ax num" x="10" y="66">$0</text>
+        </svg>
+        <div class="checks"><span>Litmus<b>PASS</b></span><span>Genome<b>PASS</b></span><span>Dashcam<b>PASS</b></span></div>
+      </div>
+    </div>
+    <p class="sub">Projected recovery. Three audits check accuracy, order, and leaks.</p>
+  </section>
+
+  <section class="slide hero" data-i="7" aria-roledescription="slide" aria-label="8 / 8">
+    <p class="kicker">07 WHY IT MATTERS</p>
+    <h2 class="claim">Your money back, <em>not your secrets</em></h2>
+    <div class="fig">
+      <ul class="zeros">
+        <li><span class="z">0</span><b>secrets seen by elves</b></li>
+        <li><span class="z">0</span><b>patient data leaked</b></li>
+        <li><span class="z">0</span><b>writes without approval</b></li>
+      </ul>
+    </div>
+    <p class="sub">Demo uses synthetic data. Built with 1Password Environments and OpenAI.</p>
+  </section>
+
+  <nav class="bar" aria-label="Slide controls">
+    <div class="dots" id="dots"></div>
+    <div class="ctl">
+      <span class="pos num" id="pos" aria-live="polite">1 / 8</span>
+      <button type="button" class="btn nav" id="prev" aria-label="Previous slide">Prev</button>
+      <button type="button" class="btn nav" id="next" aria-label="Next slide">Next</button>
+      <button type="button" class="btn" id="auto" aria-pressed="false">Autoplay</button>
+    </div>
+  </nav>
+</main>
+
+<script>
+(function(){
+  var deck=document.getElementById('deck');
+  var slides=[].slice.call(document.querySelectorAll('.slide'));
+  var N=slides.length, cur=0, timer=null;
+  var dotsEl=document.getElementById('dots'), pos=document.getElementById('pos'), autoBtn=document.getElementById('auto');
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var dots=slides.map(function(s,i){
+    var b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Slide '+(i+1));
+    b.addEventListener('click',function(e){e.stopPropagation();stop();show(i)});
+    dotsEl.appendChild(b);return b;
+  });
+
+  function countUp(s){
+    s.querySelectorAll('[data-to]').forEach(function(el){
+      var to=+el.getAttribute('data-to'), fmt=function(v){return Math.round(v).toLocaleString('en-US')};
+      if(reduce){el.textContent=fmt(to);return}
+      var t0=null,d=1600,idx=slides.indexOf(s);
+      function f(t){if(!t0)t0=t;var p=Math.min(1,(t-t0)/d);el.textContent=fmt(to*(1-Math.pow(1-p,3)));if(p<1&&cur===idx)requestAnimationFrame(f);else el.textContent=fmt(to)}
+      requestAnimationFrame(f);
+    });
+  }
+
+  function show(i){
+    i=(i+N)%N;
+    slides[cur].classList.remove('on','play');
+    cur=i;var s=slides[cur];
+    document.body.classList.toggle('hero',s.classList.contains('hero'));
+    s.classList.add('on');void s.offsetWidth;s.classList.add('play');
+    dots.forEach(function(b,k){b.setAttribute('aria-current',k===cur?'true':'false')});
+    pos.textContent=(cur+1)+' / '+N;
+    countUp(s);
+  }
+  function next(){show(cur+1)} function prev(){show(cur-1)}
+  function stop(){if(timer){clearInterval(timer);timer=null}autoBtn.setAttribute('aria-pressed','false');autoBtn.textContent='Autoplay'}
+  function play(){timer=setInterval(next,6000);autoBtn.setAttribute('aria-pressed','true');autoBtn.textContent='Stop'}
+
+  document.getElementById('next').addEventListener('click',function(e){e.stopPropagation();stop();next()});
+  document.getElementById('prev').addEventListener('click',function(e){e.stopPropagation();stop();prev()});
+  autoBtn.addEventListener('click',function(e){e.stopPropagation();timer?stop():play()});
+  deck.addEventListener('click',function(e){if(e.target.closest('.bar'))return;stop();next()});
+  document.addEventListener('keydown',function(e){
+    if(e.target.tagName==='BUTTON'&&(e.key===' '||e.key==='Enter'))return;
+    if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown'){e.preventDefault();stop();next()}
+    else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();stop();prev()}
+    else if(e.key==='Home'){stop();show(0)} else if(e.key==='End'){stop();show(N-1)}
+  });
+  var sx=null,sy=null;
+  deck.addEventListener('touchstart',function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+  deck.addEventListener('touchend',function(e){
+    if(sx===null)return;var dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){stop();dx<0?next():prev()}
+  },{passive:true});
+  dots.forEach(function(b,k){b.setAttribute('aria-current',k===0?'true':'false')});
+  document.body.classList.toggle('hero',slides[0].classList.contains('hero'));
+  // ?s=N opens slide N (for recording)
+  var m=location.search.match(/[?&]s=(\d+)/);if(m)show(+m[1]-1);
+})();
+</script>

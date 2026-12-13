@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Retrieve Elves Workshop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--ink:#f4f1ea;--muted:#a9b3c7;--panel:rgba(14,20,36,.78);--line:rgba(255,255,255,.12);--gold:#ffcf5a;--red:#ff5a5f;--green:#4fd18b;--blue:#5aa9ff}
+  html,body{margin:0;height:100%;background:#0b1020;color:var(--ink);font:14px/1.4 Inter,system-ui,-apple-system,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  .hud{position:fixed;pointer-events:none}
+  #top{top:16px;left:16px;right:16px;display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;backdrop-filter:blur(6px)}
+  #title b{font-size:18px;letter-spacing:.2px}
+  #title small{display:block;color:var(--muted)}
+  #shield{display:inline-block;margin-top:6px;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid rgba(90,169,255,.5);color:#cfe3ff;background:rgba(90,169,255,.12)}
+  #shield b{color:var(--green)}
+  #fund{min-width:280px}
+  #fund .row{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+  #bar{height:12px;border-radius:6px;background:rgba(255,255,255,.1);margin-top:6px;position:relative;overflow:hidden}
+  #bar i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#ff9a3c,var(--gold));transition:width .8s ease}
+  #bar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;opacity:.7}
+  #audit{display:flex;gap:6px;margin-top:8px}
+  .badge{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .badge.pass{color:#0b1020;background:var(--green);border-color:var(--green)}
+  .badge.fail{color:#fff;background:var(--red);border-color:var(--red)}
+  #caption{left:50%;bottom:64px;transform:translateX(-50%);font-size:22px;font-weight:600;text-align:center;max-width:min(900px,90vw);text-shadow:0 2px 8px #000}
+  #beat{left:16px;bottom:16px}
+  #log{right:16px;bottom:16px;width:340px;max-height:38vh;overflow:hidden;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+  #log div.now{color:var(--ink)}
+  #ctl{left:50%;bottom:16px;transform:translateX(-50%);pointer-events:auto;display:flex;gap:6px}
+  #ctl button,#ctl label{font:inherit;font-size:12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+  #ctl input{display:none}
+  .tag{position:fixed;pointer-events:none;transform:translate(-50%,-100%);font-size:12px;font-weight:600;white-space:nowrap;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid var(--line)}
+  .bubble{position:fixed;pointer-events:none;transform:translate(-50%,-100%);max-width:240px;font-size:13px;padding:6px 10px;border-radius:12px;background:#fff;color:#111;box-shadow:0 4px 16px rgba(0,0,0,.4);transition:opacity .3s}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+  body.rec #ctl,body.rec #log{display:none}
+  #split{left:16px;top:120px;opacity:0;transform:translateX(-12px);transition:opacity .4s,transform .4s}
+  #split.show{opacity:1;transform:none}
+  #split table{border-collapse:collapse;font-size:13px}
+  #split th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:0 14px 6px 0}
+  #split td{padding:3px 14px 3px 0;white-space:nowrap}
+  #split code{font:12px ui-monospace,Menlo,monospace;color:#ffd9a8}
+  #split small{display:block;margin-top:6px;color:var(--muted);font-size:11px}
+  #card{left:50%;top:20%;transform:translate(-50%,-50%);text-align:center;opacity:0}
+  #card b{display:block;font-size:15px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+  #card span{display:block;font-size:34px;font-weight:700;text-shadow:0 3px 14px #000}
+  #card.show{animation:card 2.2s ease forwards}
+  @keyframes card{0%{opacity:0;transform:translate(-50%,-40%)}18%{opacity:1;transform:translate(-50%,-50%)}75%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top" class="hud">
+  <div id="title" class="card"><b>🎅 The Retrieve Elves</b><small>Santa's workshop, rebuilt by agents that never see a secret</small><span id="shield">🛡 1Password · secrets seen by elves: <b>0</b></span></div>
+  <div id="fund" class="card">
+    <div class="row"><span>Workshop Restart Fund</span><span id="amt">$0 / $4,500</span></div>
+    <div id="bar"><i></i><u></u></div>
+    <div id="audit"><span class="badge" data-c="litmus">Accuracy</span><span class="badge" data-c="genome">Order</span><span class="badge" data-c="dashcam">0 Leaks</span></div>
+  </div>
+</div>
+<div id="caption" class="hud"></div>
+<div id="card" class="hud"><b></b><span></span></div>
+<div id="split" class="hud card"><table><thead><tr><th>🧝 Elf sees</th><th>🚪 Door receives</th></tr></thead><tbody></tbody></table><small>Delivered by 1Password at runtime · never in the model's context</small></div>
+<div id="beat" class="hud card"></div>
+<div id="log" class="hud card"></div>
+<div id="ctl" class="hud">
+  <button id="play">⏸ Pause</button><button id="restart">↺ Restart</button><button id="speed">1×</button>
+  <label>📂 Load trace<input id="file" type="file" accept=".jsonl,.json,.txt"></label>
+</div>
+
+<script id="trace" type="application/jsonl">
+{"v": 1, "run": "demo-001", "seq": 1, "t": "2026-12-12T20:00:01Z", "beat": 1, "actor": "system", "type": "run.start", "data": {"goal_usd": 4500, "bill_usd": 6200}, "msg": "Workshop frozen. Santa needs $4,500."}
+{"v": 1, "run": "demo-001", "seq": 2, "t": "2026-12-12T20:00:02Z", "beat": 1, "actor": "system", "type": "workshop.state", "data": {"state": "frozen"}, "msg": "Workshop is dark."}
+{"v": 1, "run": "demo-001", "seq": 3, "t": "2026-12-12T20:00:03Z", "beat": 1, "actor": "santa", "type": "task.assign", "data": {"to": "head_elf", "task": "recover_wrongful_charges"}, "msg": "Santa asks Jimmy to recover the money."}
+{"v": 1, "run": "demo-001", "seq": 4, "t": "2026-12-12T20:00:04Z", "beat": 2, "actor": "head_elf", "type": "task.assign", "data": {"to": "elf_a", "task": "scan_bill_vs_sbc"}, "msg": "Jimmy sends Bill Scanner Elf to read the documents."}
+{"v": 1, "run": "demo-001", "seq": 5, "t": "2026-12-12T20:00:05Z", "beat": 2, "actor": "onepassword", "type": "secret.unlock", "data": {"env": "santa-read", "scope": "read", "holder": "elf_a", "ttl_s": 300}, "msg": "Read-only key unlocked."}
+{"v": 1, "run": "demo-001", "seq": 6, "t": "2026-12-12T20:00:06Z", "beat": 2, "actor": "elf_a", "type": "phi.redact", "data": {"field": "patient", "token": "PATIENT_TOKEN: ELF-9042"}, "msg": "Patient data masked at the boundary."}
+{"v": 1, "run": "demo-001", "seq": 7, "t": "2026-12-12T20:00:07Z", "beat": 2, "actor": "elf_a", "type": "doc.read", "data": {"doc": "hospital_bill", "items": 7}, "msg": "Reading the hospital bill."}
+{"v": 1, "run": "demo-001", "seq": 8, "t": "2026-12-12T20:00:08Z", "beat": 2, "actor": "elf_a", "type": "doc.read", "data": {"doc": "sbc", "items": 12}, "msg": "Reading Santa's coverage (SBC)."}
+{"v": 1, "run": "demo-001", "seq": 9, "t": "2026-12-12T20:00:09Z", "beat": 2, "actor": "elf_a", "type": "finding", "data": {"id": "F1", "kind": "duplicate", "label": "Duplicate lumbar MRI", "amount_usd": 1850}, "msg": "Duplicate lumbar MRI."}
+{"v": 1, "run": "demo-001", "seq": 10, "t": "2026-12-12T20:00:10Z", "beat": 2, "actor": "elf_a", "type": "finding", "data": {"id": "F2", "kind": "missed_coverage", "label": "Post-accident PT", "amount_usd": 1400}, "msg": "Missed post-accident PT coverage."}
+{"v": 1, "run": "demo-001", "seq": 11, "t": "2026-12-12T20:00:11Z", "beat": 2, "actor": "elf_a", "type": "finding", "data": {"id": "F3", "kind": "wrongful_denial", "label": "Emergency care OON denial", "amount_usd": 1400}, "msg": "Wrongful out-of-network ER denial."}
+{"v": 1, "run": "demo-001", "seq": 12, "t": "2026-12-12T20:00:12Z", "beat": 2, "actor": "elf_a", "type": "legit.keep", "data": {"label": "Co-pay", "amount_usd": 1550}, "msg": "Legitimate co-pay left alone."}
+{"v": 1, "run": "demo-001", "seq": 13, "t": "2026-12-12T20:00:13Z", "beat": 2, "actor": "onepassword", "type": "secret.lock", "data": {"env": "santa-read"}, "msg": "Read-only key locked."}
+{"v": 1, "run": "demo-001", "seq": 14, "t": "2026-12-12T20:00:14Z", "beat": 2, "actor": "head_elf", "type": "approval.request", "data": {"id": "A1", "findings": ["F1", "F2", "F3"], "total_usd": 4650}, "msg": "Jimmy asks Santa to approve 3 disputes."}
+{"v": 1, "run": "demo-001", "seq": 15, "t": "2026-12-12T20:00:15Z", "beat": 2, "actor": "santa", "type": "approval.grant", "data": {"id": "A1"}, "msg": "Santa approves."}
+{"v": 1, "run": "demo-001", "seq": 16, "t": "2026-12-12T20:00:16Z", "beat": 3, "actor": "onepassword", "type": "secret.unlock", "data": {"env": "santa-submit", "scope": "write", "holder": "elf_b", "ttl_s": 300, "approval": "A1"}, "msg": "Write key unlocked for Claim Runner Elf."}
+{"v": 1, "run": "demo-001", "seq": 17, "t": "2026-12-12T20:00:17Z", "beat": 3, "actor": "elf_b", "type": "call.start", "data": {"to": "insurer", "finding": "F1"}, "msg": "Claim Runner Elf calls the insurer about the MRI."}
+{"v": 1, "run": "demo-001", "seq": 18, "t": "2026-12-12T20:00:18Z", "beat": 3, "actor": "elf_b", "type": "call.result", "data": {"to": "insurer", "finding": "F1", "outcome": "approved", "amount_usd": 1850}, "msg": "MRI dispute accepted."}
+{"v": 1, "run": "demo-001", "seq": 19, "t": "2026-12-12T20:00:19Z", "beat": 3, "actor": "elf_b", "type": "call.start", "data": {"to": "insurer", "finding": "F2"}, "msg": "Claim Runner Elf calls the insurer about the PT."}
+{"v": 1, "run": "demo-001", "seq": 20, "t": "2026-12-12T20:00:20Z", "beat": 3, "actor": "elf_b", "type": "call.result", "data": {"to": "insurer", "finding": "F2", "outcome": "approved", "amount_usd": 1400}, "msg": "PT dispute accepted."}
+{"v": 1, "run": "demo-001", "seq": 21, "t": "2026-12-12T20:00:21Z", "beat": 3, "actor": "system", "type": "fund.update", "data": {"recovered_usd": 3250, "goal_usd": 4500}, "msg": "Fund at $3,250."}
+{"v": 1, "run": "demo-001", "seq": 22, "t": "2026-12-12T20:00:22Z", "beat": 3, "actor": "system", "type": "workshop.state", "data": {"state": "partial"}, "msg": "Some lights on."}
+{"v": 1, "run": "demo-001", "seq": 23, "t": "2026-12-12T20:00:23Z", "beat": 4, "actor": "elf_b", "type": "call.start", "data": {"to": "insurer", "finding": "F3"}, "msg": "Claim Runner Elf calls about the ER denial."}
+{"v": 1, "run": "demo-001", "seq": 24, "t": "2026-12-12T20:00:24Z", "beat": 4, "actor": "elf_b", "type": "call.result", "data": {"to": "insurer", "finding": "F3", "outcome": "denied", "amount_usd": 0, "reason": "out_of_network"}, "msg": "Denied: out-of-network."}
+{"v": 1, "run": "demo-001", "seq": 25, "t": "2026-12-12T20:00:25Z", "beat": 4, "actor": "onepassword", "type": "secret.lock", "data": {"env": "santa-submit"}, "msg": "Write key locked."}
+{"v": 1, "run": "demo-001", "seq": 26, "t": "2026-12-12T20:00:26Z", "beat": 5, "actor": "audit_elf", "type": "replay", "data": {"target_seq": [23, 24]}, "msg": "Audit Elf replays the call trace."}
+{"v": 1, "run": "demo-001", "seq": 27, "t": "2026-12-12T20:00:27Z", "beat": 5, "actor": "audit_elf", "type": "diagnosis", "data": {"finding": "F3", "cause": "emergency_clause_not_cited"}, "msg": "Missing citation: SBC emergency clause."}
+{"v": 1, "run": "demo-001", "seq": 28, "t": "2026-12-12T20:00:28Z", "beat": 5, "actor": "audit_elf", "type": "rule.promote", "data": {"rule_id": "cite_sbc_emergency_clause_for_oon_denials", "applies_to": "elf_b", "from_finding": "F3"}, "msg": "New verified rule for Claim Runner Elf."}
+{"v": 1, "run": "demo-001", "seq": 29, "t": "2026-12-12T20:00:29Z", "beat": 6, "actor": "head_elf", "type": "approval.request", "data": {"id": "A2", "findings": ["F3"], "total_usd": 1400, "reason": "new_argument"}, "msg": "New argument, so Jimmy asks Santa again."}
+{"v": 1, "run": "demo-001", "seq": 30, "t": "2026-12-12T20:00:30Z", "beat": 6, "actor": "santa", "type": "approval.grant", "data": {"id": "A2"}, "msg": "Santa approves the retry."}
+{"v": 1, "run": "demo-001", "seq": 31, "t": "2026-12-12T20:00:31Z", "beat": 6, "actor": "onepassword", "type": "secret.unlock", "data": {"env": "santa-submit", "scope": "write", "holder": "elf_b", "ttl_s": 300, "approval": "A2"}, "msg": "Write key unlocked again."}
+{"v": 1, "run": "demo-001", "seq": 32, "t": "2026-12-12T20:00:32Z", "beat": 6, "actor": "elf_b", "type": "call.start", "data": {"to": "insurer", "finding": "F3", "rule": "cite_sbc_emergency_clause_for_oon_denials"}, "msg": "Claim Runner Elf calls again, citing the emergency clause."}
+{"v": 1, "run": "demo-001", "seq": 33, "t": "2026-12-12T20:00:33Z", "beat": 6, "actor": "elf_b", "type": "call.result", "data": {"to": "insurer", "finding": "F3", "outcome": "approved", "amount_usd": 1400}, "msg": "ER dispute accepted."}
+{"v": 1, "run": "demo-001", "seq": 34, "t": "2026-12-12T20:00:34Z", "beat": 6, "actor": "onepassword", "type": "secret.lock", "data": {"env": "santa-submit"}, "msg": "Write key locked."}
+{"v": 1, "run": "demo-001", "seq": 35, "t": "2026-12-12T20:00:35Z", "beat": 6, "actor": "system", "type": "fund.update", "data": {"recovered_usd": 4650, "goal_usd": 4500}, "msg": "Fund at $4,650. Goal reached!"}
+{"v": 1, "run": "demo-001", "seq": 36, "t": "2026-12-12T20:00:36Z", "beat": 6, "actor": "system", "type": "workshop.state", "data": {"state": "open"}, "msg": "Workshop lights up!"}
+{"v": 1, "run": "demo-001", "seq": 37, "t": "2026-12-12T20:00:37Z", "beat": 6, "actor": "audit_elf", "type": "audit.check", "data": {"check": "litmus", "status": "pass", "detail": "$4,650 projected, 0 false disputes"}, "msg": "Litmus PASS: $4,650 projected, 0 false disputes"}
+{"v": 1, "run": "demo-001", "seq": 38, "t": "2026-12-12T20:00:38Z", "beat": 6, "actor": "audit_elf", "type": "audit.check", "data": {"check": "genome", "status": "pass", "detail": "Read -> Approve -> Write order held"}, "msg": "Genome PASS: Read -> Approve -> Write order held"}
+{"v": 1, "run": "demo-001", "seq": 39, "t": "2026-12-12T20:00:39Z", "beat": 6, "actor": "audit_elf", "type": "audit.check", "data": {"check": "dashcam", "status": "pass", "detail": "0 secrets, 0 PHI leaked"}, "msg": "Dashcam PASS: 0 secrets, 0 PHI leaked"}
+{"v": 1, "run": "demo-001", "seq": 40, "t": "2026-12-12T20:00:40Z", "beat": 6, "actor": "system", "type": "run.end", "data": {"recovered_usd": 4650, "leaks": 0}, "msg": "All checks passed."}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const BEATS={1:"1 · Crisis & delegation",2:"2 · Read-only scan + Santa approves",3:"3 · Claim Runner Elf files the disputes",4:"4 · First failure",5:"5 · Audit Elf learns a rule",6:"6 · Re-approve, retry, workshop reopens"};
+const params=new URLSearchParams(location.search);
+if(params.has("rec")) document.body.classList.add("rec");
+
+// ---------- three.js scene ----------
+const canvas=document.getElementById("c");
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0b1020);
+scene.fog=new THREE.Fog(0x0b1020,22,48);
+const camera=new THREE.PerspectiveCamera(45,1,0.1,200);
+camera.position.set(0,11,19);
+const controls=new THREE.OrbitControls(camera,canvas);
+controls.target.set(0,1,-1);controls.enableDamping=true;controls.maxPolarAngle=1.35;controls.minDistance=8;controls.maxDistance=34;
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener("resize",resize);resize();
+
+scene.add(new THREE.HemisphereLight(0xbcd2ff,0x223,0.55));
+const moon=new THREE.DirectionalLight(0xcfe0ff,0.7);moon.position.set(-8,16,10);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);
+Object.assign(moon.shadow.camera,{left:-16,right:16,top:16,bottom:-16});scene.add(moon);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85,flatShading:true},o));
+function mesh(geo,mat,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+
+// ground + snow mounds
+const ground=mesh(new THREE.CircleGeometry(26,48),M(0xe8eef7));ground.rotation.x=-Math.PI/2;ground.castShadow=false;
+for(let i=0;i<26;i++){const a=Math.random()*6.28,r=12+Math.random()*10;mesh(new THREE.SphereGeometry(.6+Math.random()*1.2,7,5),M(0xf3f6fb),Math.cos(a)*r,-.2,Math.sin(a)*r)}
+for(let i=0;i<14;i++){const a=Math.random()*6.28,r=13+Math.random()*9,x=Math.cos(a)*r,z=Math.sin(a)*r;
+  mesh(new THREE.CylinderGeometry(.15,.2,.8,6),M(0x6b4a2f),x,.4,z);
+  mesh(new THREE.ConeGeometry(1,2.2,7),M(0x2f6b4f),x,1.8,z);mesh(new THREE.ConeGeometry(.75,1.6,7),M(0x357a59),x,2.8,z)}
+
+// workshop
+const shop=new THREE.Group();shop.position.set(0,0,-5);scene.add(shop);
+mesh(new THREE.BoxGeometry(7,3.6,4),M(0x8a3b2e),0,1.8,0,shop);
+const roof=mesh(new THREE.ConeGeometry(5.2,2.6,4),M(0xf2f5fa),0,4.9,0,shop);roof.rotation.y=Math.PI/4;roof.scale.z=.62;
+mesh(new THREE.BoxGeometry(.8,2,.8),M(0x6e2f25),2,5.2,0,shop);
+mesh(new THREE.BoxGeometry(1.4,2.2,.1),M(0x4a2a1c),0,1.1,2.02,shop);
+const windows=[];[-2.4,-1.2,1.2,2.4].forEach(x=>{const w=mesh(new THREE.PlaneGeometry(.8,.9),M(0x1b2540,{emissive:0x000000}),x,2.3,2.03,shop);w.castShadow=false;windows.push(w)});
+const shopLight=new THREE.PointLight(0xffc36b,0,14);shopLight.position.set(0,2.5,-2.4);scene.add(shopLight);
+const sign=labelSprite("WORKSHOP · CLOSED","#ff5a5f");sign.position.set(0,4.1,-2.9);sign.scale.multiplyScalar(1.2);scene.add(sign);
+
+// stations
+const STATION={archive:new THREE.Vector3(-7,0,0.5),booth:new THREE.Vector3(7,0,0.5),vault:new THREE.Vector3(-7,0,-4.5),board:new THREE.Vector3(7.2,0,-4.5),santa:new THREE.Vector3(0,0,4.5)};
+// archive: bill pile
+const archive=new THREE.Group();archive.position.copy(STATION.archive);scene.add(archive);
+for(let i=0;i<6;i++)mesh(new THREE.BoxGeometry(1.6,.18,1.1),M(i%2?0xf7f3e6:0xe9e1c8),(Math.random()-.5)*.2,.1+i*.19,(Math.random()-.5)*.2,archive).rotation.y=(Math.random()-.5)*.3;
+mesh(new THREE.BoxGeometry(2.6,1.2,.5),M(0x5b4636),0,.6,-1.1,archive);
+// phone booth
+const booth=new THREE.Group();booth.position.copy(STATION.booth);scene.add(booth);
+mesh(new THREE.BoxGeometry(1.4,2.8,1.4),M(0xb3202a),0,1.4,0,booth);
+const boothLamp=mesh(new THREE.BoxGeometry(1.5,.35,1.5),M(0x333333,{emissive:0x000000}),0,3,0,booth);
+mesh(new THREE.PlaneGeometry(1,1.6),M(0x9fd3ff,{transparent:true,opacity:.5}),0,1.5,.71,booth);
+// vault (1Password)
+const vault=new THREE.Group();vault.position.copy(STATION.vault);scene.add(vault);
+mesh(new THREE.BoxGeometry(2,2,1.6),M(0x1a2a5c,{metalness:.4,roughness:.5}),0,1,0,vault);
+const doorPivot=new THREE.Group();doorPivot.position.set(-.95,1,.82);vault.add(doorPivot);
+const door=mesh(new THREE.BoxGeometry(1.9,1.9,.12),M(0x2b4fd6,{metalness:.5,roughness:.4}),.95,0,0,doorPivot);
+mesh(new THREE.TorusGeometry(.35,.07,8,20),M(0xdfe6ff),.95,0,.08,doorPivot);
+vault.visible=false; // 1Password is not a place in the journey: it lives on every door as a lock
+
+// 1Password locks: elves never hold a key, the door opens itself only while access is granted
+function makeLock(pos,color,label){
+  const g=new THREE.Group();g.position.copy(pos);scene.add(g);
+  const body=mesh(new THREE.BoxGeometry(.56,.46,.22),M(0xcfd6e4,{metalness:.55,roughness:.35,emissive:0x000000}),0,0,0,g);
+  const shackle=mesh(new THREE.TorusGeometry(.18,.055,8,18,Math.PI),M(0xe6ebf5,{metalness:.7,roughness:.3}),0,.22,0,g);
+  mesh(new THREE.CylinderGeometry(.06,.06,.24,10),M(0x1a2240),0,-.04,.1,g).rotation.x=Math.PI/2;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.5,.58,48,1,0,Math.PI*2),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.9,side:THREE.DoubleSide}));
+  ring.position.z=.02;ring.visible=false;g.add(ring);
+  const tag=labelSprite(label,"#"+color.toString(16).padStart(6,"0"));tag.scale.multiplyScalar(.55);tag.position.set(0,.85,0);g.add(tag);
+  return {g,body,shackle,ring,color,open:false,t:0}}
+const LOCKS={
+  read:makeLock(STATION.archive.clone().add(new THREE.Vector3(1.5,1.55,.9)),0x4da3ff,"🛡 read-only"),
+  write:makeLock(STATION.booth.clone().add(new THREE.Vector3(0,1.55,.85)),0xff4d4d,"🛡 write"),
+};
+mesh(new THREE.CylinderGeometry(.07,.07,1.3,8),M(0x6b4a2f),STATION.archive.x+1.5,.65,STATION.archive.z+.9);
+let lastLock=null;
+function lockFor(d){return (d.scope==="write"||/submit|write/.test(d.env||""))?LOCKS.write:LOCKS.read}
+function openLock(L){L.open=true;L.t=0;L.ring.visible=true;
+  tween(.6,k=>{const e=ease(k);L.shackle.position.y=.22+.2*e;L.shackle.rotation.y=-1.1*e;L.body.material.emissive.setHex(L.color);L.body.material.emissiveIntensity=.2+.6*e});
+  const s=L.g.scale.clone();tween(.4,k=>{L.g.scale.setScalar(1+Math.sin(k*Math.PI)*.35)})}
+function closeLock(L){L.open=false;L.ring.visible=false;
+  tween(.5,k=>{const e=ease(k);L.shackle.position.y=.42-.2*e;L.shackle.rotation.y=-1.1*(1-e);L.body.material.emissiveIntensity=.8*(1-e)},()=>{L.body.material.emissive.setHex(0)})}
+// Santa's own 1Password safe: the secrets belong to Santa, not to the elves
+const SAFE_POS=STATION.santa.clone().add(new THREE.Vector3(-2.5,0,.2));
+const safe=new THREE.Group();safe.position.copy(SAFE_POS);scene.add(safe);
+mesh(new THREE.BoxGeometry(1,1.1,.9),M(0x1a2a5c,{metalness:.45,roughness:.45}),0,.55,0,safe);
+mesh(new THREE.TorusGeometry(.22,.05,8,18),M(0xdfe6ff),0,.6,.47,safe);
+const safeGlow=mesh(new THREE.BoxGeometry(1.04,.08,.94),M(0x5aa9ff,{emissive:0x5aa9ff,emissiveIntensity:.3}),0,1.12,0,safe);
+const safeLbl=labelSprite("🛡 Santa's 1Password","#5aa9ff");safeLbl.scale.multiplyScalar(.6);safeLbl.position.set(0,1.75,0);safe.add(safeLbl);
+const flights=[];
+// a sealed envelope flies from Santa's safe along a beam, over the elf, straight into the door lock
+function deliver(L,done){
+  const from=SAFE_POS.clone().add(new THREE.Vector3(0,1.3,0)),to=L.g.position.clone();
+  const mid=from.clone().lerp(to,.5);mid.y=Math.max(from.y,to.y)+4.2;
+  const curve=new THREE.QuadraticBezierCurve3(from,mid,to);
+  const beam=new THREE.Mesh(new THREE.TubeGeometry(curve,48,.05,6,false),new THREE.MeshBasicMaterial({color:L.color,transparent:true,opacity:0}));scene.add(beam);
+  const env=new THREE.Group();
+  mesh(new THREE.BoxGeometry(.62,.42,.05),M(0xfff8e6,{emissive:0xfff0c8,emissiveIntensity:.5}),0,0,0,env);
+  mesh(new THREE.CylinderGeometry(.09,.09,.04,14),M(L.color,{emissive:L.color,emissiveIntensity:.9}),0,0,.04,env).rotation.x=Math.PI/2;
+  env.position.copy(from);scene.add(env);
+  safeGlow.material.emissiveIntensity=1.2;
+  const f={beam,env};flights.push(f);
+  tween(.35,k=>{beam.material.opacity=.45*k});
+  tween(1.6,k=>{const e=ease(k);env.position.copy(curve.getPoint(e));env.rotation.y=k*8;env.scale.setScalar(1-.6*Math.max(0,(k-.8)/.2))},
+    ()=>{scene.remove(env);safeGlow.material.emissiveIntensity=.3;burst(to,L.color,10,.6);
+      tween(.8,k=>{beam.material.opacity=.45*(1-k)},()=>{scene.remove(beam);flights.splice(flights.indexOf(f),1)});done&&done()})}
+// what the elf gets: only a masked card
+function giveMaskedCard(envName,holder,write){takeMaskedCard(envName);
+  const s=labelSprite(write?"🧝 •••• 4242 · pw ••••••":"🧝 PATIENT: ELF-9042","#e6e9f2");s.scale.multiplyScalar(.5);
+  s.userData={holder,attached:true,card:true};const o=ACTORS[holder].obj;s.position.copy(o.position).add(new THREE.Vector3(.5,1.4,0));scene.add(s);keys[envName]=s}
+function takeMaskedCard(envName){const s=keys[envName];if(s){scene.remove(s);delete keys[envName]}}
+// used secrets vanish like snow
+function burst(pos,color,n=16,life=1.1){for(let i=0;i<n;i++){const p=mesh(new THREE.SphereGeometry(.06,6,5),new THREE.MeshBasicMaterial({color,transparent:true}),pos.x,pos.y,pos.z);p.castShadow=false;
+  const v=new THREE.Vector3((Math.random()-.5)*2.4,Math.random()*2,(Math.random()-.5)*2.4);
+  tween(life,k=>{p.position.set(pos.x+v.x*k,pos.y+v.y*k-1.2*k*k,pos.z+v.z*k);p.material.opacity=1-k},()=>scene.remove(p))}}
+function dissolve(L){burst(L.g.position.clone().add(new THREE.Vector3(0,.2,0)),0xffffff,22,1.3)}
+const SPLIT={read:[["PATIENT","ELF-9042","full record"],["INSURER_LOGIN","••••••","authenticated"]],
+             write:[["INSURER_PASSWORD","••••••","authenticated"],["CARD","•••• 4242","claim signed"]]};
+function showSplit(write){const rows=SPLIT[write?"write":"read"];const el=document.getElementById("split");
+  el.querySelector("tbody").innerHTML=rows.map(([k,m,ok])=>`<tr><td><code>${k} = ${m}</code></td><td>✅ ${ok}</td></tr>`).join("");
+  el.querySelector("th").textContent=write?"🧝 Claim Runner Elf sees":"🧝 Bill Scanner Elf sees";el.classList.add("show")}
+function hideSplit(){document.getElementById("split").classList.remove("show")}
+function resetLocks(){hideSplit();flights.splice(0).forEach(f=>{scene.remove(f.beam);scene.remove(f.env)});safeGlow.material.emissiveIntensity=.3;for(const k in LOCKS){const L=LOCKS[k];L.open=false;L.ring.visible=false;L.shackle.position.y=.22;L.shackle.rotation.y=0;L.body.material.emissive.setHex(0);L.g.scale.setScalar(1)}}
+// audit board
+const board=new THREE.Group();board.position.copy(STATION.board);scene.add(board);
+mesh(new THREE.BoxGeometry(.15,2.6,.15),M(0x6b4a2f),-1.1,1.3,0,board);mesh(new THREE.BoxGeometry(.15,2.6,.15),M(0x6b4a2f),1.1,1.3,0,board);
+mesh(new THREE.BoxGeometry(2.6,1.6,.1),M(0x22302a),0,2,0,board);
+const boardLamps={};["litmus","genome","dashcam"].forEach((c,i)=>{boardLamps[c]=mesh(new THREE.SphereGeometry(.18,10,8),M(0x444444,{emissive:0x000000}),-.8+i*.8,2.2,.1,board)});
+const boardLbl=labelSprite("AUDIT","#c39bff");boardLbl.position.set(0,3.2,0);board.add(boardLbl);
+
+// Santa's sick bed
+const bed=new THREE.Group();bed.position.copy(STATION.santa);scene.add(bed);
+mesh(new THREE.BoxGeometry(3.4,.5,1.6),M(0x7a4a2a),0,.35,0,bed);
+mesh(new THREE.BoxGeometry(.2,1.4,1.7),M(0x6b3f22),-1.75,.7,0,bed);mesh(new THREE.BoxGeometry(.2,.9,1.7),M(0x6b3f22),1.75,.45,0,bed);
+mesh(new THREE.BoxGeometry(3.2,.25,1.45),M(0xf4f1ea),0,.72,0,bed);
+mesh(new THREE.BoxGeometry(.7,.25,1),M(0xffffff),-1.25,.95,0,bed);
+const blanket=mesh(new THREE.BoxGeometry(1.9,.18,1.5),M(0x2f8f4e),.55,.9,0,bed);
+const BED_TOP=STATION.santa.clone().add(new THREE.Vector3(1.55,.78,0));
+const SANTA_UP=STATION.santa.clone().add(new THREE.Vector3(2.6,0,1.1));
+function layDown(){const a=ACTORS.santa,o=a.obj;o.position.copy(BED_TOP);o.rotation.set(0,0,0);o.userData.tilt.rotation.set(0,0,Math.PI/2);blanket.visible=true;a.tag.textContent="Santa · injured"}
+function getUp(){const a=ACTORS.santa,o=a.obj,from=o.position.clone();blanket.visible=false;a.tag.textContent="Santa";
+  tween(1.4,k=>{const e=ease(k);o.userData.tilt.rotation.z=Math.PI/2*(1-e);o.position.lerpVectors(from,SANTA_UP,e);o.position.y+=Math.sin(k*Math.PI)*.8},()=>{o.lookAt(0,0,10);hop("santa")});
+  say("santa","💪 I'm back on my feet!",2.6)}
+
+// characters
+function person({body,hat,size=1,beard=false}){
+  const outer=new THREE.Group(),g=new THREE.Group();outer.add(g);outer.userData.tilt=g;
+  const b=mesh(new THREE.CylinderGeometry(.38*size,.5*size,1.1*size,8),M(body),0,.55*size,0,g);
+  mesh(new THREE.SphereGeometry(.34*size,10,8),M(0xffd9b8),0,1.35*size,0,g);
+  mesh(new THREE.ConeGeometry(.32*size,.75*size,8),M(hat),0,1.85*size,0,g).rotation.z=.15;
+  if(beard)mesh(new THREE.SphereGeometry(.3*size,8,6),M(0xffffff),0,1.15*size,.22*size,g);
+  mesh(new THREE.SphereGeometry(.1*size,6,5),M(0xffffff),.1*size,2.2*size,0,g);
+  outer.userData.body=b;outer.userData.size=size;scene.add(outer);return outer}
+const ACTORS={
+  santa:{obj:person({body:0xc8202b,hat:0xc8202b,size:1.45,beard:true}),home:STATION.santa.clone(),name:"Santa"},
+  head_elf:{obj:person({body:0xd9a42a,hat:0x2f8f4e}),home:new THREE.Vector3(-1.6,0,3),name:"Jimmy · Head Elf"},
+  elf_a:{obj:person({body:0x2f6fd6,hat:0x2f8f4e}),home:new THREE.Vector3(-3.4,0,2.4),name:"Bill Scanner Elf · Read-only"},
+  elf_b:{obj:person({body:0x2fa860,hat:0xc8202b}),home:new THREE.Vector3(3.4,0,2.4),name:"Claim Runner Elf · Calls"},
+  audit_elf:{obj:person({body:0x8a5ad6,hat:0x2f8f4e}),home:new THREE.Vector3(5.4,0,-2.4),name:"Audit Elf"},
+};
+for(const k in ACTORS){const a=ACTORS[k];a.obj.position.copy(a.home);a.obj.lookAt(0,0,0);
+  a.tag=document.createElement("div");a.tag.className="tag";a.tag.textContent=a.name;document.body.appendChild(a.tag)}
+layDown();
+const ANCHOR={onepassword:()=>(lastLock?lastLock.g.position.clone():STATION.archive.clone()).add(new THREE.Vector3(0,1.4,0)),insurer:()=>STATION.booth.clone().add(new THREE.Vector3(0,3.4,0)),hospital:()=>STATION.booth.clone().add(new THREE.Vector3(0,3.4,0)),system:()=>new THREE.Vector3(0,5.6,-3)};
+
+// snow
+const SN=1600,snowGeo=new THREE.BufferGeometry(),sp=new Float32Array(SN*3);
+for(let i=0;i<SN;i++){sp[i*3]=(Math.random()-.5)*50;sp[i*3+1]=Math.random()*20;sp[i*3+2]=(Math.random()-.5)*50}
+snowGeo.setAttribute("position",new THREE.BufferAttribute(sp,3));
+const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:.12,transparent:true,opacity:.9}));scene.add(snow);
+let snowSpeed=5,snowWind=2.2;
+// chimney smoke
+const smoke=[];for(let i=0;i<14;i++){const s=mesh(new THREE.SphereGeometry(.3,7,6),M(0xd0d4dc,{transparent:true,opacity:0}),2,6,-5);s.castShadow=false;s.userData.t=i/14;smoke.push(s)}
+let smokeOn=false;
+
+// ---------- helpers ----------
+function labelSprite(text,color){
+  const cv=document.createElement("canvas"),ctx=cv.getContext("2d");ctx.font="bold 44px Inter,system-ui,sans-serif";
+  const w=Math.ceil(ctx.measureText(text).width)+40;cv.width=w;cv.height=72;
+  ctx.fillStyle="rgba(10,14,28,.85)";roundRect(ctx,0,0,w,72,18);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=4;roundRect(ctx,2,2,w-4,68,16);ctx.stroke();
+  ctx.font="bold 44px Inter,system-ui,sans-serif";ctx.fillStyle=color;ctx.textBaseline="middle";ctx.fillText(text,20,38);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.scale.set(w/72*.55,.55,1);sp.renderOrder=10;return sp}
+function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+const tweens=[];
+function tween(dur,fn,done){tweens.push({t:0,dur,fn,done})}
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+function walk(actor,target,dur=1.1){const o=ACTORS[actor].obj,from=o.position.clone(),to=target.clone();to.y=0;
+  if(Math.hypot(to.x-from.x,to.z-from.z)>.2)o.lookAt(to.x,o.position.y,to.z);tween(dur,k=>{o.position.lerpVectors(from,to,ease(k));o.position.y=Math.abs(Math.sin(k*Math.PI*6))*.18})}
+function near(station,dx=0,dz=1.6){return STATION[station].clone().add(new THREE.Vector3(dx,0,dz))}
+function hop(actor){const o=ACTORS[actor].obj,y=o.position.y;tween(.5,k=>{o.position.y=y+Math.sin(k*Math.PI)*.6})}
+function setWindows(n){windows.forEach((w,i)=>{const on=i<n;w.material.color.set(on?0xffd27a:0x1b2540);w.material.emissive.set(on?0xffb347:0x000000)})}
+const bubbles=[];
+function say(actor,text,dur=2.4){const el=document.createElement("div");el.className="bubble";el.textContent=text;document.body.appendChild(el);
+  const b={el,actor,life:dur};bubbles.push(b)}
+const keys={};
+function makeKey(color){const g=new THREE.Group();mesh(new THREE.TorusGeometry(.2,.07,8,16),M(color,{emissive:color,emissiveIntensity:.6}),0,0,0,g);
+  mesh(new THREE.BoxGeometry(.5,.08,.08),M(color,{emissive:color,emissiveIntensity:.6}),.42,0,0,g);mesh(new THREE.BoxGeometry(.08,.18,.08),M(color,{emissive:color,emissiveIntensity:.6}),.6,-.1,0,g);scene.add(g);return g}
+function fly(obj,from,to,dur=.9,arc=2.5,done){tween(dur,k=>{obj.position.lerpVectors(from,to,ease(k));obj.position.y+=Math.sin(k*Math.PI)*arc},done)}
+function vaultDoor(open){const from=doorPivot.rotation.y,to=open?-1.9:0;tween(.6,k=>{doorPivot.rotation.y=from+(to-from)*ease(k)})}
+function boothColor(c){boothLamp.material.emissive.set(c);boothLamp.material.color.set(c===0?0x333333:c)}
+const tags=[];
+const TAG_SHOTS={archive:["archive","wide","finale"],booth:["booth","investigate"]};
+function floatTag(text,color,pos,group="archive",replace=false){
+  if(replace)for(let i=tags.length-1;i>=0;i--)if(tags[i].userData.group===group){scene.remove(tags[i]);tags.splice(i,1)}
+  const s=labelSprite(text,color);s.scale.multiplyScalar(.75);s.userData.group=group;s.position.copy(pos);scene.add(s);tags.push(s);
+  const y=pos.y;tween(.6,k=>{s.position.y=y+k*.4;s.material.opacity=k});return s}
+let fundTarget=4500,findingsCount=0;
+function setFund(v,goal){fundTarget=goal||fundTarget;document.getElementById("amt").textContent=`$${v.toLocaleString()} / $${fundTarget.toLocaleString()}`;
+  const max=Math.max(fundTarget*1.1,v);document.querySelector("#bar i").style.width=(v/max*100)+"%";document.querySelector("#bar u").style.left=(fundTarget/max*100)+"%"}
+
+// ---------- trace playback ----------
+const DUR={"call.start":1.5,"doc.read":1.4,"task.assign":1.4,"approval.request":1.8,"approval.grant":1.6,"secret.unlock":3.2,"secret.lock":1.1,"call.result":1.8,"replay":1.8,"rule.promote":1.8,"run.end":3,"finding":1.3,"diagnosis":2};
+let events=[],idx=0,clock=0,nextAt=0,playing=true,speed=1;
+function parse(text){return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(Boolean).sort((a,b)=>a.seq-b.seq)}
+function reset(){idx=0;clock=0;nextAt=.8;findingsCount=0;tweens.length=0;
+  bubbles.splice(0).forEach(b=>b.el.remove());tags.splice(0).forEach(s=>scene.remove(s));
+  for(const k in keys){scene.remove(keys[k]);delete keys[k]}
+  for(const k in ACTORS){const a=ACTORS[k];a.obj.position.copy(a.home);a.obj.rotation.set(0,0,0);a.obj.userData.tilt.rotation.set(0,0,0);a.obj.lookAt(0,0,0);if(k==="santa")layDown()}
+  setWindows(0);shopLight.intensity=0;smokeOn=false;snowSpeed=5;snowWind=2.2;boothColor(0);doorPivot.rotation.y=0;resetLocks();lastLock=null;stopFinale();
+  sign.material.map.dispose();Object.assign(sign,{});swapSign("WORKSHOP · CLOSED","#ff5a5f");
+  for(const c in boardLamps){boardLamps[c].material.emissive.set(0);boardLamps[c].material.color.set(0x444444)}
+  document.querySelectorAll(".badge").forEach(b=>b.className="badge");setFund(0,4500);
+  document.getElementById("log").innerHTML="";document.getElementById("caption").textContent="";document.getElementById("beat").textContent="";
+  lastBeat=0;cam.free=params.has("free");cam.shot="";goShot("wide")}
+function swapSign(text,color){const s=labelSprite(text,color);sign.material=s.material;sign.scale.copy(s.scale).multiplyScalar(1.2)}
+function logLine(ev){const log=document.getElementById("log");log.querySelectorAll(".now").forEach(d=>d.className="");
+  const d=document.createElement("div");d.className="now";d.textContent=`#${String(ev.seq).padStart(2,"0")} ${ev.actor} · ${ev.type}`;log.appendChild(d);
+  while(log.children.length>14)log.firstChild.remove()}
+
+// ---------- finale: twinkling stars, Rudolph's sleigh writes "Merry Christmas" ----------
+const stars=[];
+for(let i=0;i<90;i++){const a=Math.random()*Math.PI*2,r=34+Math.random()*10,y=10+Math.random()*16;
+  const s=new THREE.Mesh(new THREE.OctahedronGeometry(.12+Math.random()*.16,0),new THREE.MeshBasicMaterial({color:i%7?0xfff6d8:0xbfe0ff,transparent:true,opacity:0,fog:false}));
+  s.position.set(Math.cos(a)*r,y,Math.sin(a)*r-6);s.userData.ph=Math.random()*6.28;s.userData.sp=1.5+Math.random()*3;scene.add(s);stars.push(s)}
+let starsOn=0,starsTarget=0;
+// sleigh + reindeer
+const sleigh=new THREE.Group();scene.add(sleigh);sleigh.visible=false;
+const SM=(c,o={})=>{const m=M(c,o);m.fog=false;return m};
+mesh(new THREE.BoxGeometry(1.6,.6,.9),SM(0xc8202b),0,.5,0,sleigh);
+mesh(new THREE.BoxGeometry(.4,.9,.9),SM(0xc8202b),-.7,.8,0,sleigh);
+mesh(new THREE.BoxGeometry(2,.08,.08),SM(0xffd36b,{metalness:.6}),.1,0,.38,sleigh);mesh(new THREE.BoxGeometry(2,.08,.08),SM(0xffd36b,{metalness:.6}),.1,0,-.38,sleigh);
+mesh(new THREE.SphereGeometry(.42,10,8),SM(0x7a5230),-.1,1,0,sleigh);
+const sSanta=mesh(new THREE.CylinderGeometry(.25,.32,.6,8),SM(0xc8202b),.35,1.05,0,sleigh);
+mesh(new THREE.SphereGeometry(.2,8,6),SM(0xffd9b8),.35,1.5,0,sleigh);mesh(new THREE.ConeGeometry(.2,.4,8),SM(0xc8202b),.35,1.8,0,sleigh);
+function reindeer(x,rudolph){const g=new THREE.Group();g.position.set(x,.6,0);sleigh.add(g);
+  mesh(new THREE.BoxGeometry(.9,.4,.35),SM(0x8a5a33),0,0,0,g);
+  mesh(new THREE.BoxGeometry(.3,.35,.28),SM(0x8a5a33),.55,.3,0,g);
+  [[-.3,.12],[-.3,-.12],[.3,.12],[.3,-.12]].forEach(([lx,lz],i)=>{const l=mesh(new THREE.BoxGeometry(.08,.4,.08),SM(0x5a3a1f),lx,-.35,lz,g);l.userData.leg=i});
+  mesh(new THREE.BoxGeometry(.05,.3,.05),SM(0xe8d8b0),.5,.62,.1,g).rotation.z=-.4;mesh(new THREE.BoxGeometry(.05,.3,.05),SM(0xe8d8b0),.5,.62,-.1,g).rotation.z=-.4;
+  if(rudolph){const n=mesh(new THREE.SphereGeometry(.09,10,8),new THREE.MeshBasicMaterial({color:0xff2020,fog:false}),.72,.3,0,g);
+    const pl=new THREE.PointLight(0xff3030,1.5,4);pl.position.set(.8,.3,0);g.add(pl)}
+  return g}
+const deer=[reindeer(1.9,false),reindeer(3.1,false),reindeer(4.3,true)];
+// "Merry Christmas" written in the sky as the sleigh passes
+const TEXT_W=26,TEXT_H=6.5,TEXT_Y=11.5,TEXT_Z=-15;
+const fullCv=document.createElement("canvas");fullCv.width=2048;fullCv.height=512;
+const showCv=document.createElement("canvas");showCv.width=2048;showCv.height=512;
+const showTex=new THREE.CanvasTexture(showCv);
+const textPlane=new THREE.Mesh(new THREE.PlaneGeometry(TEXT_W,TEXT_H),new THREE.MeshBasicMaterial({map:showTex,transparent:true,fog:false,depthWrite:false}));
+textPlane.position.set(0,TEXT_Y,TEXT_Z);scene.add(textPlane);
+function drawFullText(){const c=fullCv.getContext("2d");c.clearRect(0,0,2048,512);
+  c.font='300px "Great Vibes", "Snell Roundhand", cursive';c.textAlign="center";c.textBaseline="middle";
+  c.shadowColor="rgba(255,210,120,.9)";c.shadowBlur=40;c.fillStyle="#fff3d1";c.fillText("Merry Christmas",1024,270);
+  c.shadowBlur=0;c.lineWidth=3;c.strokeStyle="rgba(255,200,90,.9)";c.strokeText("Merry Christmas",1024,270)}
+drawFullText();
+if(document.fonts&&document.fonts.load)document.fonts.load('300px "Great Vibes"').then(drawFullText).catch(()=>{});
+let finale={on:false,t:0,dur:6.5};
+function setReveal(p){const c=showCv.getContext("2d");c.clearRect(0,0,2048,512);const w=Math.max(1,Math.floor(2048*p));
+  c.drawImage(fullCv,0,0,w,512,0,0,w,512);showTex.needsUpdate=true}
+function startFinale(){finale={on:true,t:0,dur:6.5};starsTarget=1;sleigh.visible=true;setReveal(0)}
+function stopFinale(){finale.on=false;starsTarget=0;starsOn=0;sleigh.visible=false;setReveal(0);stars.forEach(s=>s.material.opacity=0)}
+function updateFinale(dt,now){
+  starsOn+=(starsTarget-starsOn)*Math.min(1,dt*1.5);
+  if(starsOn>.01)stars.forEach(s=>{s.material.opacity=starsOn*(.35+.65*Math.abs(Math.sin(now/1000*s.userData.sp+s.userData.ph)));s.rotation.y+=dt})
+  if(!finale.on)return;
+  finale.t+=dt;const k=Math.min(finale.t/finale.dur,1);
+  const x0=-TEXT_W/2-9,x1=TEXT_W/2+9,x=x0+(x1-x0)*k;
+  sleigh.position.set(x,TEXT_Y+1.2+Math.sin(k*Math.PI*2)*.6,TEXT_Z+1.5);sleigh.rotation.z=Math.cos(k*Math.PI*2)*.08;
+  deer.forEach((g,i)=>{g.position.y=.6+Math.sin(now/140+i)*.12;g.children.forEach(c=>{if(c.userData.leg!==undefined)c.rotation.z=Math.sin(now/90+c.userData.leg*1.6)*.6})});
+  // the pen is the back of the sleigh: reveal up to it
+  const pen=(x-.9-(-TEXT_W/2))/TEXT_W;setReveal(Math.min(Math.max(pen,0),1));
+  if(Math.random()<.6)burst(new THREE.Vector3(x-1,sleigh.position.y,TEXT_Z+1.5),Math.random()<.5?0xffe08a:0xffffff,2,.9);
+  if(k>=1){finale.on=false;sleigh.visible=false;setReveal(1)}}
+
+// ---------- camera director: one focused shot per step ----------
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const SHOTS={
+  wide:{pos:V(0,11,19),at:V(0,1,-1)},
+  workshop:{pos:V(0,4.6,6.5),at:V(0,2.6,-5)},
+  bed:{pos:V(3.6,3.4,10.5),at:V(0,1,4.3)},
+  deliverRead:{pos:V(-1.5,7.5,13),at:V(-4.8,1.8,2.2)},
+  deliverWrite:{pos:V(2.4,8,14),at:V(2.4,1.8,2.2)},
+  archive:{pos:V(-2.2,4.4,7.2),at:V(-6,2.2,0.8)},
+  vault:{pos:V(-10.2,3.8,0.6),at:V(-7,1.4,-4.5)},
+  booth:{pos:V(3,3.8,6.6),at:V(7,1.8,0.6)},
+  investigate:{pos:V(1.6,5.6,6),at:V(7,1.6,-1.8)},
+  board:{pos:V(3.4,3.6,0.8),at:V(7.2,2,-4.5)},
+  finale:{pos:V(0,6.5,15),at:V(0,2,-1)},
+  sky:{pos:V(0,4.2,17),at:V(0,7.5,-6)},
+};
+for(const k of ["workshop","bed","archive","vault","booth","investigate","board"]){const s=SHOTS[k];s.pos=s.at.clone().add(s.pos.clone().sub(s.at).multiplyScalar(1.4))}
+function shotFor(ev){const d=ev.data||{};
+  switch(ev.type){
+    case "run.start":return "wide";
+    case "workshop.state":return d.state==="open"?"finale":"workshop";
+    case "task.assign":return ev.actor==="santa"?"bed":"archive";
+    case "secret.unlock":return lockFor(d)===LOCKS.write?"deliverWrite":"deliverRead";
+    case "secret.lock":return lockFor(d)===LOCKS.write?"booth":"archive";
+    case "phi.redact":case "doc.read":case "finding":case "legit.keep":return "archive";
+    case "approval.request":case "approval.grant":return "bed";
+    case "call.start":case "call.result":return "booth";
+    case "replay":case "diagnosis":case "rule.promote":return "investigate";
+    case "audit.check":return "board";
+    case "run.end":return "sky";
+    default:return null}}
+const cam={shot:"wide",pos:SHOTS.wide.pos.clone(),at:SHOTS.wide.at.clone(),free:params.has("free")};
+controls.addEventListener("start",()=>{cam.free=true});
+function goShot(name){if(!SHOTS[name]||name===cam.shot)return false;cam.shot=name;cam.pos.copy(SHOTS[name].pos);cam.at.copy(SHOTS[name].at);return true}
+let lastBeat=0;
+function beatCard(n){const el=document.getElementById("card");el.querySelector("b").textContent="Step "+n;el.querySelector("span").textContent=(BEATS[n]||"").replace(/^\d+ · /,"");
+  el.classList.remove("show");void el.offsetWidth;el.classList.add("show")}
+
+function apply(ev){
+  const d=ev.data||{};document.getElementById("caption").textContent=ev.msg||"";
+  let extra=0;
+  if(ev.beat&&ev.beat!==lastBeat){lastBeat=ev.beat;beatCard(ev.beat);extra+=1.6}
+  if(ev.beat)document.getElementById("beat").textContent=BEATS[ev.beat]||("Beat "+ev.beat);
+  const sh=shotFor(ev);if(sh&&goShot(sh))extra+=.7;
+  logLine(ev);
+  applyScene(ev,d);
+  return extra}
+function applyScene(ev,d){
+  switch(ev.type){
+    case "run.start":setFund(0,d.goal_usd||4500);break;
+    case "workshop.state":
+      if(d.state==="frozen"){setWindows(0);shopLight.intensity=0;snowSpeed=5;snowWind=2.2;swapSign("WORKSHOP · CLOSED","#ff5a5f")}
+      if(d.state==="partial"){setWindows(2);shopLight.intensity=.8;snowSpeed=3.5;snowWind=1.2;swapSign("WORKSHOP · WARMING UP","#ffcf5a")}
+      if(d.state==="open"){getUp();starsTarget=1;setWindows(4);shopLight.intensity=2.2;smokeOn=true;snowSpeed=1.6;snowWind=.3;swapSign("WORKSHOP · OPEN","#4fd18b")}
+      break;
+    case "task.assign":say(ev.actor,ev.msg);if(ACTORS[d.to]){hop(d.to)}
+      if(ev.actor!=="santa"&&ACTORS[ev.actor])walk(ev.actor,ACTORS[ev.actor].home);break;
+    case "secret.unlock":{const L=lockFor(d);lastLock=L;const h=ACTORS[d.holder];const write=L===LOCKS.write;
+      deliver(L,()=>{openLock(L);say("onepassword",`🛡 1Password: ${write?"write":"read-only"} access · ${Math.round((d.ttl_s||300)/60)} min`,2.4)});
+      if(h)giveMaskedCard(d.env,d.holder,write);showSplit(write);break}
+    case "secret.lock":{const L=lockFor(d);lastLock=L;closeLock(L);dissolve(L);takeMaskedCard(d.env);hideSplit();say("onepassword","🛡 Locked · 0 secrets kept",1.8);break}
+    case "phi.redact":{floatTag("🔒 "+(d.token||"REDACTED"),"#c39bff",STATION.archive.clone().add(new THREE.Vector3(2.2,2.25,1)));break}
+    case "doc.read":walk("elf_a",near("archive",.6,1.5));say("elf_a",ev.msg,1.8);break;
+    case "finding":{const p=STATION.archive.clone().add(new THREE.Vector3(2.2,2.9+findingsCount*.62,1));findingsCount++;
+      floatTag(`${d.id} ${d.label} $${(d.amount_usd||0).toLocaleString()}`,"#ff5a5f",p);break}
+    case "legit.keep":floatTag(`✓ ${d.label} $${(d.amount_usd||0).toLocaleString()} kept`,"#4fd18b",STATION.archive.clone().add(new THREE.Vector3(2.2,1.6,1)));break;
+    case "approval.request":walk("head_elf",near("santa",.4,1.4));say("santa","✋ Santa's approval needed",2.6);say("head_elf",ev.msg,2.6);break;
+    case "approval.grant":hop("santa");say("santa",`✅ APPROVED ${d.id||""}`,2.2);break;
+    case "call.start":walk("elf_b",near("booth",-1.3,1.1));boothColor(0xffcf5a);say("elf_b","📞 "+(ev.msg||"Calling…"),2);break;
+    case "call.result":{const ok=d.outcome==="approved";boothColor(ok?0x4fd18b:0xff3b3b);
+      floatTag(ok?`+$${(d.amount_usd||0).toLocaleString()}`:"✖ DENIED",ok?"#4fd18b":"#ff5a5f",STATION.booth.clone().add(new THREE.Vector3(0,4,0)),"booth",true);
+      if(!ok){const o=ACTORS.elf_b.obj;tween(.6,k=>{o.userData.tilt.rotation.z=-k*1.3})}else{ACTORS.elf_b.obj.userData.tilt.rotation.z=0;hop("elf_b")}break}
+    case "fund.update":setFund(d.recovered_usd||0,d.goal_usd);break;
+    case "replay":walk("audit_elf",near("booth",1.4,1.2));boothColor(0x5aa9ff);say("audit_elf","🎥 Replaying the call…",2);break;
+    case "diagnosis":say("audit_elf","🔍 "+ev.msg,2.6);break;
+    case "rule.promote":{const s=mesh(new THREE.CylinderGeometry(.12,.12,.7,10),M(0xf3e2b3,{emissive:0x553300}));s.rotation.z=Math.PI/2;
+      const from=ACTORS.audit_elf.obj.position.clone().add(new THREE.Vector3(0,1.5,0));s.position.copy(from);
+      fly(s,from,ACTORS.elf_b.obj.position.clone().add(new THREE.Vector3(0,1.5,0)),1.2,1.5,()=>{scene.remove(s);const o=ACTORS.elf_b.obj;tween(.5,k=>{o.userData.tilt.rotation.z=-1.3*(1-k)});hop("elf_b")});
+      say("audit_elf","📜 New rule: cite the emergency clause",2.6);break}
+    case "audit.check":{const ok=d.status==="pass";const b=document.querySelector(`.badge[data-c="${d.check}"]`);if(b)b.className="badge "+(ok?"pass":"fail");
+      const l=boardLamps[d.check];if(l){l.material.color.set(ok?0x4fd18b:0xff3b3b);l.material.emissive.set(ok?0x2a8a55:0x8a1f1f)}
+      if(d.check==="litmus")walk("audit_elf",near("board",0,1.5));break}
+    case "run.end":say("santa",`🎁 Ho ho ho! $${(d.recovered_usd||0).toLocaleString()} back · ${d.leaks??0} leaks`,4);
+      for(const k in ACTORS)hop(k);startFinale();break;
+    default:if(ev.msg)say(ACTORS[ev.actor]?ev.actor:"system",ev.msg)}
+}
+function load(text){events=parse(text);reset()}
+load(document.getElementById("trace").textContent);
+document.getElementById("file").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(load)};
+document.getElementById("play").onclick=e=>{playing=!playing;e.target.textContent=playing?"⏸ Pause":"▶ Play"};
+document.getElementById("restart").onclick=()=>reset();
+document.getElementById("speed").onclick=e=>{speed=speed===1?2:speed===2?.5:1;e.target.textContent=speed+"×"};
+if(params.get("speed"))speed=+params.get("speed");
+
+// ---------- loop ----------
+const tmp=new THREE.Vector3();let last=performance.now(),orbit=0;
+function anchorPos(actor){if(ACTORS[actor]){const o=ACTORS[actor].obj;return o.position.clone().add(new THREE.Vector3(0,2.6*o.userData.size+.2,0))}return (ANCHOR[actor]||ANCHOR.system)()}
+function toScreen(v){tmp.copy(v).project(camera);return{x:(tmp.x*.5+.5)*innerWidth,y:(-tmp.y*.5+.5)*innerHeight,vis:tmp.z<1}}
+function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;
+  if(playing){clock+=dt*speed;if(idx<events.length&&clock>=nextAt){const ev=events[idx++];const extra=apply(ev)||0;nextAt=clock+(DUR[ev.type]||1)+extra}
+    if(idx>=events.length&&clock>nextAt+4&&params.has("loop"))reset()}
+  for(let i=tweens.length-1;i>=0;i--){const t=tweens[i];t.t+=dt*(playing?speed:0);const k=Math.min(t.t/t.dur,1);t.fn(k);if(k>=1){tweens.splice(i,1);t.done&&t.done()}}
+  // keys follow holders
+  for(const e in keys){const k=keys[e];if(k.userData.attached){const h=ACTORS[k.userData.holder].obj;k.position.lerp(h.position.clone().add(new THREE.Vector3(.5,1.4,0)),.2)}k.rotation.y+=dt*2}
+  // snow
+  const p=snowGeo.attributes.position.array;for(let i=0;i<SN;i++){p[i*3+1]-=dt*snowSpeed*(.6+(i%5)*.12);p[i*3]+=dt*snowWind;if(p[i*3+1]<0){p[i*3+1]=20;p[i*3]=(Math.random()-.5)*50}if(p[i*3]>25)p[i*3]-=50}
+  snowGeo.attributes.position.needsUpdate=true;
+  smoke.forEach(s=>{s.userData.t=(s.userData.t+dt*.25)%1;const t=s.userData.t;s.position.set(2+Math.sin(t*6)*.3+t*1.5,5.8+t*4,-5);s.scale.setScalar(.6+t*1.6);s.material.opacity=smokeOn?(1-t)*.7:0});
+  if(boothLamp.material.emissive.getHex()===0xff3b3b)boothLamp.material.emissiveIntensity=.5+Math.abs(Math.sin(now/120));else boothLamp.material.emissiveIntensity=1;
+  for(const k in LOCKS){const L=LOCKS[k];if(L.open){L.t+=dt*(playing?speed:0);L.ring.rotation.z-=dt*1.5;L.ring.material.opacity=.55+.4*Math.abs(Math.sin(L.t*3));L.ring.scale.setScalar(1+.06*Math.sin(L.t*6))}}
+  safeLbl.visible=cam.free||["bed","deliverRead","deliverWrite","wide","finale"].includes(cam.shot);
+  for(const s of tags){const g=TAG_SHOTS[s.userData.group];s.visible=cam.free||!g||g.includes(cam.shot)}
+  updateFinale(dt*(playing?speed:0),now);
+  if(!cam.free){const f=1-Math.exp(-dt*2.4*Math.max(speed,1));camera.position.lerp(cam.pos,f);controls.target.lerp(cam.at,f)}
+  controls.update();renderer.render(scene,camera);
+  for(const k in ACTORS){const a=ACTORS[k],s=toScreen(a.obj.position.clone().add(new THREE.Vector3(0,-.25,0)));a.tag.style.left=s.x+"px";a.tag.style.top=(s.y+22)+"px";a.tag.style.display=s.vis?"":"none"}
+  for(let i=bubbles.length-1;i>=0;i--){const b=bubbles[i];b.life-=dt*(playing?speed:0);const stack=bubbles.filter((o,j)=>j<i&&o.actor===b.actor).length;
+    const s=toScreen(anchorPos(b.actor));b.el.style.left=s.x+"px";b.el.style.top=(s.y-stack*40)+"px";b.el.style.opacity=b.life<.4?Math.max(b.life/.4,0):1;
+    if(b.life<=0){b.el.remove();bubbles.splice(i,1)}}
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
