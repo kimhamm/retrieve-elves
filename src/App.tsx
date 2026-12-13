@@ -5,8 +5,17 @@ import {
   CheckCircle2, XCircle, AlertCircle, Download, RotateCcw,
   Upload, FileUp, ChevronRight, Eye, EyeOff, Zap,
   Building2, PhoneCall, CheckCheck,
-  AlertTriangle, Activity, ArrowRight
+  AlertTriangle, Activity, ArrowRight, Square
 } from 'lucide-react'
+
+type AutoRunStage = 'idle' | 'scanning' | 'run1' | 'diagnosing' | 'testing403' | 'paused_at_gate' | 'approving' | 'retry' | 'complete'
+
+interface AutoRunState {
+  isRunning: boolean
+  stage: AutoRunStage
+  activeElf: string
+  pauseAtGate: boolean
+}
 
 const API_BASE = '/api'
 const WORKSHOP_TARGET = 4500
@@ -448,65 +457,125 @@ function NavRail({ activeTab, onTabChange }: { activeTab: NavTab; onTabChange: (
   )
 }
 
-function TopHeader({ recovered, workshopOpen, gateStatus, onReset, useClientFallback }: { 
+function TopHeader({ 
+  recovered, workshopOpen, gateStatus, onReset, useClientFallback,
+  autoRun, onDelegate, onStop, onTogglePauseAtGate, onApproveAndFinish
+}: { 
   recovered: number; workshopOpen: boolean; gateStatus: string; onReset: () => void; useClientFallback: boolean
+  autoRun: AutoRunState; onDelegate: () => void; onStop: () => void; onTogglePauseAtGate: () => void; onApproveAndFinish: () => void
 }) {
   const percentage = Math.min((recovered / WORKSHOP_TARGET) * 100, 100)
   const goalReached = recovered >= WORKSHOP_TARGET
 
+  const stageLabels: Record<AutoRunStage, string> = {
+    idle: '',
+    scanning: 'Bill Scanner Elf',
+    run1: 'Claim Runner Elf',
+    diagnosing: 'Audit Elf',
+    testing403: 'Testing 403 Gate',
+    paused_at_gate: 'Waiting for Santa',
+    approving: 'Santa Approving',
+    retry: 'Claim Runner Elf',
+    complete: 'Complete!',
+  }
+
   return (
-    <header className="h-16 bg-slate-900/95 border-b border-slate-700/50 flex items-center px-4 gap-4">
-      <div className="flex items-center gap-3">
+    <header className="h-16 bg-slate-900/95 border-b border-slate-700/50 flex items-center px-4 gap-2 lg:gap-4">
+      <div className="flex items-center gap-2">
         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-lg">🎄</div>
-        <div className="hidden sm:block">
+        <div className="hidden lg:block">
           <div className="text-sm font-semibold text-slate-200">Case #ELF-9042</div>
           <div className="text-xs text-slate-500">North Pole General Hospital</div>
         </div>
       </div>
 
-      <div className="h-8 w-px bg-slate-700 mx-2" />
+      <div className="h-8 w-px bg-slate-700 mx-1" />
 
-      {useClientFallback && (
-        <div className="px-2 py-1 rounded bg-amber-500/20 text-amber-400 text-xs font-semibold">CLIENT MODE</div>
+      {autoRun.isRunning ? (
+        <div className="flex items-center gap-2">
+          <motion.div 
+            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600/30 to-pink-600/30 border border-purple-500/40 flex items-center gap-2"
+            animate={{ opacity: [1, 0.7, 1] }}
+            transition={{ duration: 1.5, repeat: Infinity }}
+          >
+            <div className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+            <span className="text-xs font-semibold text-purple-300">Head Elf (Jimmy) orchestrating</span>
+            <span className="text-xs text-slate-400">·</span>
+            <span className="text-xs font-bold text-pink-400">{stageLabels[autoRun.stage]}</span>
+          </motion.div>
+          <button onClick={onStop} className="p-1.5 bg-red-600/20 text-red-400 rounded-lg hover:bg-red-600/30 transition-all" title="Stop">
+            <Square size={14} />
+          </button>
+        </div>
+      ) : autoRun.stage === 'paused_at_gate' ? (
+        <motion.button
+          onClick={onApproveAndFinish}
+          className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg shadow-amber-500/30"
+          animate={{ scale: [1, 1.02, 1], boxShadow: ['0 10px 15px -3px rgba(245,158,11,0.3)', '0 10px 25px -3px rgba(245,158,11,0.5)', '0 10px 15px -3px rgba(245,158,11,0.3)'] }}
+          transition={{ duration: 1.5, repeat: Infinity }}
+        >
+          🔐 Santa: 1-Click Approve & Finish
+        </motion.button>
+      ) : (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onDelegate}
+            className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-cyan-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/25 hover:from-emerald-500 hover:to-cyan-500 transition-all"
+          >
+            🎅 Delegate to Elves
+          </button>
+          <label className="hidden lg:flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none">
+            <input 
+              type="checkbox" 
+              checked={autoRun.pauseAtGate} 
+              onChange={onTogglePauseAtGate}
+              className="w-3 h-3 rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-500/50"
+            />
+            Pause at Santa Gate
+          </label>
+        </div>
       )}
 
-      <div className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+      {useClientFallback && (
+        <div className="px-2 py-1 rounded bg-amber-500/20 text-amber-400 text-xs font-semibold hidden sm:block">CLIENT</div>
+      )}
+
+      <div className={`px-2 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
         workshopOpen ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40' : 'bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/40'
       }`}>
-        <Building2 size={14} />
-        {workshopOpen ? 'WORKSHOP OPEN' : 'WORKSHOP FROZEN'}
+        <Building2 size={12} />
+        <span className="hidden sm:inline">{workshopOpen ? 'OPEN' : 'FROZEN'}</span>
       </div>
 
-      <div className="flex-1 max-w-xs mx-4 hidden md:block">
-        <div className="flex justify-between text-xs mb-1">
-          <span className="text-slate-500">Restart Fund</span>
+      <div className="flex-1 max-w-32 lg:max-w-xs mx-2 hidden md:block">
+        <div className="flex justify-between text-xs mb-0.5">
+          <span className="text-slate-500 hidden lg:inline">Restart Fund</span>
           <span className={`font-bold ${goalReached ? 'text-emerald-400' : 'text-amber-400'}`}>
             ${recovered.toLocaleString()} / ${WORKSHOP_TARGET.toLocaleString()}
           </span>
         </div>
-        <div className="relative h-2 bg-slate-700/50 rounded-full overflow-hidden">
+        <div className="relative h-1.5 bg-slate-700/50 rounded-full overflow-hidden">
           <motion.div
             className={`absolute inset-y-0 left-0 rounded-full ${goalReached ? 'bg-gradient-to-r from-emerald-500 to-green-400' : 'bg-gradient-to-r from-amber-500 to-orange-400'}`}
             animate={{ width: `${percentage}%` }}
             transition={{ duration: 0.8, ease: 'easeOut' }}
           />
-          <div className="absolute top-0 bottom-0 w-0.5 bg-white/60" style={{ left: '100%', transform: 'translateX(-1px)' }} />
         </div>
       </div>
 
-      <div className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+      <div className={`px-2 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
         gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40' 
         : gateStatus === 'WRITE_LOCKED' ? 'bg-red-500/20 text-red-400 ring-1 ring-red-500/40' 
         : 'bg-slate-600/40 text-slate-300 ring-1 ring-slate-500/40'
       }`}>
-        {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? <Unlock size={14} /> : <Lock size={14} />}
-        <span className="hidden sm:inline">
-          {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'APPROVED · OP RUN' : gateStatus === 'WRITE_LOCKED' ? 'WRITE LOCKED' : 'READ-ONLY'}
+        {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? <Unlock size={12} /> : <Lock size={12} />}
+        <span className="hidden lg:inline">
+          {gateStatus === 'APPROVED_OP_RUN_INMEMORY' ? 'APPROVED' : gateStatus === 'WRITE_LOCKED' ? 'LOCKED' : 'READ'}
         </span>
       </div>
 
-      <button onClick={onReset} className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-all" title="Reset Case">
-        <RotateCcw size={18} />
+      <button onClick={onReset} className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-all" title="Reset Case">
+        <RotateCcw size={16} />
       </button>
     </header>
   )
@@ -848,6 +917,13 @@ export default function App() {
   })
   const [showScanAnimation, setShowScanAnimation] = useState(false)
   const [showAuditResults, setShowAuditResults] = useState(false)
+  const [autoRun, setAutoRun] = useState<AutoRunState>({
+    isRunning: false,
+    stage: 'idle',
+    activeElf: '',
+    pauseAtGate: false,
+  })
+  const autoRunAbortRef = useRef(false)
 
   const tryApiCall = useCallback(async <T,>(endpoint: string, serverState: ServerSessionState | null): Promise<{ data: T; serverState: ServerSessionState } | null> => {
     try {
@@ -1066,6 +1142,8 @@ export default function App() {
   }, [session.trace, session.sessionId])
 
   const handleReset = useCallback(() => {
+    autoRunAbortRef.current = true
+    setAutoRun({ isRunning: false, stage: 'idle', activeElf: '', pauseAtGate: autoRun.pauseAtGate })
     setShowAuditResults(false)
     setShowScanAnimation(false)
     setSession({
@@ -1091,6 +1169,222 @@ export default function App() {
       diagnosisComplete: false,
       useClientFallback: false,
     })
+  }, [autoRun.pauseAtGate])
+
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+  const handleDelegate = useCallback(async () => {
+    handleReset()
+    await sleep(100)
+    autoRunAbortRef.current = false
+    
+    setAutoRun(prev => ({ ...prev, isRunning: true, stage: 'scanning', activeElf: 'Bill Scanner Elf' }))
+    setActiveTab('workspace')
+    
+    setSession(prev => ({ ...prev, loading: true, error: null, uploadedFile: 'north_pole_hospital_6200.pdf' }))
+    const createResult = await tryApiCall<{ sessionId: string; sessionState: ServerSessionState }>('/sessions', null)
+    
+    let currentServerState: ServerSessionState | null = null
+    let currentSessionId = ''
+    let isClientFallback = false
+    
+    if (createResult) {
+      currentServerState = createResult.serverState
+      currentSessionId = createResult.data.sessionId
+      setSession(prev => ({
+        ...prev, sessionId: currentSessionId, serverState: currentServerState, state: 'ready', loading: false, useClientFallback: false,
+      }))
+    } else {
+      currentSessionId = generateId()
+      isClientFallback = true
+      setSession(prev => ({ ...prev, sessionId: currentSessionId, state: 'ready', loading: false, useClientFallback: true }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    setShowScanAnimation(true)
+    await sleep(2800)
+    if (autoRunAbortRef.current) return
+    setShowScanAnimation(false)
+    
+    setSession(prev => ({ ...prev, loading: true }))
+    if (!isClientFallback && currentServerState) {
+      const scanResult = await tryApiCall<{ disputes: Dispute[]; sessionState: ServerSessionState }>(`/sessions/${currentSessionId}/scan`, currentServerState)
+      if (scanResult) {
+        currentServerState = scanResult.serverState
+        setSession(prev => ({ ...prev, state: 'scanned', disputes: scanResult.data.disputes, serverState: currentServerState, trace: currentServerState?.trace || [], loading: false }))
+      } else {
+        isClientFallback = true
+      }
+    }
+    if (isClientFallback) {
+      const { disputes, lineItems, trace } = clientScan(LINE_ITEMS_DATA.map(i => ({ ...i })))
+      setSession(prev => ({ ...prev, state: 'scanned', disputes, lineItems, trace, loading: false, useClientFallback: true }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    await sleep(1500)
+    
+    setAutoRun(prev => ({ ...prev, stage: 'run1', activeElf: 'Claim Runner Elf' }))
+    setActiveTab('calls')
+    
+    if (autoRunAbortRef.current) return
+    setSession(prev => ({ ...prev, loading: true }))
+    
+    if (!isClientFallback && currentServerState) {
+      const run1Result = await tryApiCall<{ totalRecovered: number; sessionState: ServerSessionState }>(`/sessions/${currentSessionId}/run1`, currentServerState)
+      if (run1Result) {
+        currentServerState = run1Result.serverState
+        setSession(prev => ({
+          ...prev, state: 'run1_complete', recovered: run1Result.data.totalRecovered, gateStatus: currentServerState?.gateStatus || 'WRITE_LOCKED',
+          run1Complete: true, serverState: currentServerState, trace: currentServerState?.trace || [], callTranscripts: RUN1_TRANSCRIPTS, loading: false,
+        }))
+      } else {
+        isClientFallback = true
+      }
+    }
+    if (isClientFallback) {
+      const scanData = clientScan(LINE_ITEMS_DATA.map(i => ({ ...i })))
+      const { recovered, trace } = clientRun1(scanData.disputes, scanData.trace)
+      setSession(prev => ({
+        ...prev, state: 'run1_complete', recovered, gateStatus: 'WRITE_LOCKED', run1Complete: true, trace, callTranscripts: RUN1_TRANSCRIPTS, loading: false, useClientFallback: true,
+      }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    await sleep(1500)
+    
+    setAutoRun(prev => ({ ...prev, stage: 'diagnosing', activeElf: 'Audit Elf' }))
+    
+    if (autoRunAbortRef.current) return
+    setSession(prev => ({ ...prev, loading: true }))
+    
+    if (!isClientFallback && currentServerState) {
+      const diagResult = await tryApiCall<{ verifiedRule: string; sessionState: ServerSessionState }>(`/sessions/${currentSessionId}/audit-diagnose`, currentServerState)
+      if (diagResult) {
+        currentServerState = diagResult.serverState
+        setSession(prev => ({ ...prev, state: 'diagnosed', verifiedRule: diagResult.data.verifiedRule, serverState: currentServerState, trace: currentServerState?.trace || [], diagnosisComplete: true, loading: false }))
+      } else {
+        isClientFallback = true
+      }
+    }
+    if (isClientFallback) {
+      const scanData = clientScan(LINE_ITEMS_DATA.map(i => ({ ...i })))
+      const run1Data = clientRun1(scanData.disputes, scanData.trace)
+      const { verifiedRule, trace } = clientAuditDiagnose(run1Data.trace)
+      setSession(prev => ({ ...prev, state: 'diagnosed', verifiedRule, trace, diagnosisComplete: true, loading: false, useClientFallback: true }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    await sleep(1200)
+    
+    setAutoRun(prev => ({ ...prev, stage: 'testing403', activeElf: 'Testing 403 Gate' }))
+    setActiveTab('vault')
+    
+    if (autoRunAbortRef.current) return
+    
+    if (!isClientFallback && currentServerState) {
+      const test403Result = await tryApiCall<{ error: string; message: string }>(`/sessions/${currentSessionId}/retry`, currentServerState)
+      if (test403Result) {
+        setSession(prev => ({ ...prev, error: `✅ 403 ENFORCED: ${test403Result.data.message || 'Santa approval required'}`, trace: test403Result.serverState?.trace || prev.trace }))
+      }
+    } else {
+      setSession(prev => ({ ...prev, error: '✅ 403 ENFORCED: Santa approval required before retry. Write gate is LOCKED.' }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    await sleep(1500)
+    setSession(prev => ({ ...prev, error: null }))
+    
+    if (autoRun.pauseAtGate) {
+      setAutoRun(prev => ({ ...prev, isRunning: false, stage: 'paused_at_gate', activeElf: '' }))
+      return
+    }
+    
+    setAutoRun(prev => ({ ...prev, stage: 'approving', activeElf: 'Santa' }))
+    
+    if (!isClientFallback && currentServerState) {
+      const approveResult = await tryApiCall<{ sessionState: ServerSessionState }>(`/sessions/${currentSessionId}/approve`, currentServerState)
+      if (approveResult) {
+        currentServerState = approveResult.serverState
+        setSession(prev => ({ ...prev, approved: true, gateStatus: 'APPROVED_OP_RUN_INMEMORY', trace: currentServerState?.trace || prev.trace }))
+      }
+    } else {
+      setSession(prev => ({ ...prev, approved: true, gateStatus: 'APPROVED_OP_RUN_INMEMORY' }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    await sleep(1200)
+    
+    setAutoRun(prev => ({ ...prev, stage: 'retry', activeElf: 'Claim Runner Elf' }))
+    setActiveTab('calls')
+    
+    if (!isClientFallback && currentServerState) {
+      const retryResult = await tryApiCall<{ recovered: number; workshopOpen: boolean; auditResults: AuditResults; sessionState: ServerSessionState }>(`/sessions/${currentSessionId}/retry`, currentServerState)
+      if (retryResult) {
+        setSession(prev => ({
+          ...prev, state: 'complete', recovered: retryResult.data.recovered, workshopOpen: retryResult.data.workshopOpen, auditResults: retryResult.data.auditResults,
+          run2Complete: true, serverState: retryResult.serverState, trace: retryResult.serverState?.trace || [], callTranscripts: [...prev.callTranscripts, RUN2_TRANSCRIPT], loading: false,
+        }))
+      }
+    } else {
+      const scanData = clientScan(LINE_ITEMS_DATA.map(i => ({ ...i })))
+      const run1Data = clientRun1(scanData.disputes, scanData.trace)
+      const diagData = clientAuditDiagnose(run1Data.trace)
+      const approveTrace = clientApprove(diagData.trace, diagData.verifiedRule)
+      const { recovered, trace, auditResults } = clientRetry(approveTrace, run1Data.recovered, diagData.verifiedRule)
+      setSession(prev => ({
+        ...prev, state: 'complete', recovered, workshopOpen: true, auditResults, run2Complete: true, trace, callTranscripts: [...prev.callTranscripts, RUN2_TRANSCRIPT], loading: false,
+      }))
+    }
+    
+    if (autoRunAbortRef.current) return
+    await sleep(1000)
+    
+    setAutoRun(prev => ({ ...prev, isRunning: false, stage: 'complete', activeElf: '' }))
+    setShowAuditResults(true)
+  }, [handleReset, tryApiCall, autoRun.pauseAtGate])
+
+  const handleApproveAndFinish = useCallback(async () => {
+    setAutoRun(prev => ({ ...prev, isRunning: true, stage: 'approving', activeElf: 'Santa' }))
+    
+    setSession(prev => ({ ...prev, approved: true, gateStatus: 'APPROVED_OP_RUN_INMEMORY' }))
+    
+    await sleep(1200)
+    
+    setAutoRun(prev => ({ ...prev, stage: 'retry', activeElf: 'Claim Runner Elf' }))
+    setActiveTab('calls')
+    
+    if (!session.useClientFallback && session.serverState) {
+      const approveResult = await tryApiCall<{ sessionState: ServerSessionState }>(`/sessions/${session.sessionId}/approve`, session.serverState)
+      if (approveResult) {
+        const retryResult = await tryApiCall<{ recovered: number; workshopOpen: boolean; auditResults: AuditResults; sessionState: ServerSessionState }>(`/sessions/${session.sessionId}/retry`, approveResult.serverState)
+        if (retryResult) {
+          setSession(prev => ({
+            ...prev, state: 'complete', recovered: retryResult.data.recovered, workshopOpen: retryResult.data.workshopOpen, auditResults: retryResult.data.auditResults,
+            run2Complete: true, serverState: retryResult.serverState, trace: retryResult.serverState?.trace || [], callTranscripts: [...prev.callTranscripts, RUN2_TRANSCRIPT], loading: false,
+          }))
+        }
+      }
+    } else {
+      const approveTrace = clientApprove(session.trace, session.verifiedRule || '')
+      const { recovered, trace, auditResults } = clientRetry(approveTrace, session.recovered, session.verifiedRule || '')
+      setSession(prev => ({
+        ...prev, state: 'complete', recovered, workshopOpen: true, auditResults, run2Complete: true, trace, callTranscripts: [...prev.callTranscripts, RUN2_TRANSCRIPT], loading: false,
+      }))
+    }
+    
+    await sleep(1000)
+    setAutoRun(prev => ({ ...prev, isRunning: false, stage: 'complete', activeElf: '' }))
+    setShowAuditResults(true)
+  }, [session.useClientFallback, session.serverState, session.sessionId, session.trace, session.verifiedRule, session.recovered, tryApiCall])
+
+  const handleStopAutoRun = useCallback(() => {
+    autoRunAbortRef.current = true
+    setAutoRun(prev => ({ ...prev, isRunning: false, stage: 'idle', activeElf: '' }))
+  }, [])
+
+  const handleTogglePauseAtGate = useCallback(() => {
+    setAutoRun(prev => ({ ...prev, pauseAtGate: !prev.pauseAtGate }))
   }, [])
 
   const renderWorkspace = () => {
@@ -1101,7 +1395,18 @@ export default function App() {
 
   return (
     <div className="h-screen flex flex-col bg-slate-950 text-slate-100">
-      <TopHeader recovered={session.recovered} workshopOpen={session.workshopOpen} gateStatus={session.gateStatus} onReset={handleReset} useClientFallback={session.useClientFallback} />
+      <TopHeader 
+        recovered={session.recovered} 
+        workshopOpen={session.workshopOpen} 
+        gateStatus={session.gateStatus} 
+        onReset={handleReset} 
+        useClientFallback={session.useClientFallback}
+        autoRun={autoRun}
+        onDelegate={handleDelegate}
+        onStop={handleStopAutoRun}
+        onTogglePauseAtGate={handleTogglePauseAtGate}
+        onApproveAndFinish={handleApproveAndFinish}
+      />
       {session.error && (
         <div className={`px-4 py-2 flex items-center gap-2 text-sm ${session.error.includes('403 ENFORCED') ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
           {session.error.includes('403 ENFORCED') ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
